@@ -162,13 +162,37 @@ public class MockStubLlmProviderClient implements LlmProviderClient {
             if (!Boolean.TRUE.equals(result.get("found"))) {
                 return String.valueOf(result.getOrDefault("message", "Nenhum elenco ativo encontrado para essa categoria."));
             }
-            return String.format(
-                    "Elenco %s (%s): técnico %s, com %s atleta(s) relacionado(s).",
+            List<Map<String, Object>> athletes = result.get("athletes") instanceof List<?> list
+                    ? (List<Map<String, Object>>) list
+                    : List.of();
+            StringBuilder sb = new StringBuilder(String.format(
+                    "Elenco %s (%s)\nTécnico: %s\nAtletas relacionados (%s):",
                     result.getOrDefault("squadName", "Oficial"),
                     result.getOrDefault("year", ""),
                     result.getOrDefault("coachName", "Comissão Técnica"),
-                    result.getOrDefault("athleteCount", 0)
-            );
+                    result.getOrDefault("athleteCount", athletes.size())
+            ));
+            if (athletes.isEmpty()) {
+                sb.append("\nNenhum atleta cadastrado no momento.");
+            } else {
+                for (Map<String, Object> athlete : athletes) {
+                    String name = String.valueOf(athlete.getOrDefault("name", "Atleta"));
+                    Object jersey = athlete.get("jerseyNumber");
+                    Object rawPosition = athlete.get("position");
+                    String pos = rawPosition != null && !String.valueOf(rawPosition).isBlank()
+                            ? String.valueOf(rawPosition)
+                            : translateSector(String.valueOf(athlete.getOrDefault("sector", "")));
+                    sb.append("\n• ");
+                    if (jersey != null) {
+                        sb.append("#").append(jersey).append(" ");
+                    }
+                    sb.append(name);
+                    if (!pos.isBlank()) {
+                        sb.append(" (").append(pos).append(")");
+                    }
+                }
+            }
+            return sb.toString();
         }
 
         if ("gerarRascunhoResumoJogo".equals(toolName)) {
@@ -181,6 +205,18 @@ public class MockStubLlmProviderClient implements LlmProviderClient {
         }
 
         return "Consulta determinística concluída com dados oficiais do Esporte Clube Pelotas.";
+    }
+
+    private String translateSector(String sector) {
+        if (sector == null || sector.isBlank()) return "";
+        return switch (sector.toUpperCase(Locale.ROOT)) {
+            case "GOALKEEPER" -> "Goleiro";
+            case "DEFENDER" -> "Zagueiro";
+            case "FULLBACK" -> "Lateral";
+            case "MIDFIELDER" -> "Meio-campista";
+            case "FORWARD" -> "Atacante";
+            default -> "";
+        };
     }
 
     private int estimateTokens(String text) {
