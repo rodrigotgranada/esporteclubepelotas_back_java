@@ -5,6 +5,7 @@ import com.esporteclubepelotas.api.common.security.CurrentUser;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.modules.ai.dto.*;
 import com.esporteclubepelotas.api.modules.ai.entity.AiPendingActionStatus;
+import com.esporteclubepelotas.api.modules.ai.llm.LlmGatewayService;
 import com.esporteclubepelotas.api.modules.ai.service.AgentOrchestratorService;
 import com.esporteclubepelotas.api.modules.ai.service.AiMetricsService;
 import com.esporteclubepelotas.api.modules.ai.service.AiPendingActionService;
@@ -35,6 +36,7 @@ public class AiAdminController {
     private final AiPendingActionService pendingActionService;
     private final AiMetricsService metricsService;
     private final SettingService settingService;
+    private final LlmGatewayService llmGatewayService;
 
     @PostMapping("/post-match-draft")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'EDITOR')")
@@ -106,6 +108,23 @@ public class AiAdminController {
     ) {
         boolean updated = settingService.setAiAssistantEnabled(Boolean.TRUE.equals(request.getEnabled()));
         return ResponseEntity.ok(Map.of("enabled", updated));
+    }
+
+    @PutMapping("/provider")
+    @PreAuthorize("hasRole('OWNER')")
+    @AuditLog(module = "AI_COPILOT", action = "SWITCH_PROVIDER", description = "Troca de provedor LLM (MOCK, GEMINI ou GROQ) pelo Proprietário")
+    @Operation(summary = "Alterna em tempo real o provedor de IA (MOCK, GEMINI ou GROQ) sem expor chaves (exclusivo OWNER)")
+    public ResponseEntity<Map<String, Object>> switchProvider(
+            @Valid @RequestBody AiProviderUpdateRequestDto request
+    ) {
+        String updated = settingService.setAiProvider(request.getProvider());
+        llmGatewayService.resetCircuitBreaker();
+        return ResponseEntity.ok(Map.of(
+                "activeProvider", updated,
+                "activeModel", llmGatewayService.getActiveModelName(),
+                "geminiConfigured", llmGatewayService.isGeminiConfigured(),
+                "groqConfigured", llmGatewayService.isGroqConfigured()
+        ));
     }
 
     @GetMapping("/metrics/summary")

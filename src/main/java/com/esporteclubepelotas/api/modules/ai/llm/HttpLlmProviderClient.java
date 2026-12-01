@@ -35,6 +35,22 @@ public class HttpLlmProviderClient implements LlmProviderClient {
 
     @Override
     public LlmResponse planAction(LlmRequest request) {
+        return planAction(
+                request,
+                providerKey(),
+                properties.getApiUrl(),
+                properties.getApiKey(),
+                properties.getModel()
+        );
+    }
+
+    public LlmResponse planAction(
+            LlmRequest request,
+            String resolvedProviderKey,
+            String apiUrl,
+            String apiKey,
+            String modelName
+    ) {
         List<String> tools = request.getAvailableToolDescriptions() != null && !request.getAvailableToolDescriptions().isEmpty()
                 ? request.getAvailableToolDescriptions()
                 : (request.getAvailableTools() != null ? request.getAvailableTools() : List.of());
@@ -47,18 +63,38 @@ public class HttpLlmProviderClient implements LlmProviderClient {
                 + "- Use action=\"ANSWER\" apenas para saudações ou dúvidas gerais/históricas sobre o Esporte Clube Pelotas (Lobão, fundado em 11/10/1908, Pelotas/RS).\n"
                 + "- Nunca invente campos extras em toolArguments.\n"
                 + "Tools disponíveis:\n- " + String.join("\n- ", tools);
-        return invokeChatCompletions(systemPrompt, request.getUserPrompt(), true);
+        return invokeChatCompletions(systemPrompt, request.getUserPrompt(), true, resolvedProviderKey, apiUrl, apiKey, modelName);
     }
 
     @Override
     public LlmResponse composeGroundedAnswer(LlmRequest request, String toolName, Map<String, Object> toolResult) {
+        return composeGroundedAnswer(
+                request,
+                toolName,
+                toolResult,
+                providerKey(),
+                properties.getApiUrl(),
+                properties.getApiKey(),
+                properties.getModel()
+        );
+    }
+
+    public LlmResponse composeGroundedAnswer(
+            LlmRequest request,
+            String toolName,
+            Map<String, Object> toolResult,
+            String resolvedProviderKey,
+            String apiUrl,
+            String apiKey,
+            String modelName
+    ) {
         try {
             String contextJson = objectMapper.writeValueAsString(toolResult);
             String systemPrompt = "Você é o Assistente do Lobão (E.C. Pelotas). "
                     + "Responda em português exclusivamente com base nos dados JSON fornecidos pela tool '"
                     + toolName + "'. Nunca invente placares, datas ou nomes.";
             String userMessage = "Pergunta: " + request.getUserPrompt() + "\nDados oficiais JSON: " + contextJson;
-            return invokeChatCompletions(systemPrompt, userMessage, false);
+            return invokeChatCompletions(systemPrompt, userMessage, false, resolvedProviderKey, apiUrl, apiKey, modelName);
         } catch (AiProviderUnavailableException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -66,15 +102,29 @@ public class HttpLlmProviderClient implements LlmProviderClient {
         }
     }
 
-    private LlmResponse invokeChatCompletions(String systemPrompt, String userMessage, boolean expectStructuredJson) {
-        String baseUrl = properties.getApiUrl().replaceAll("/+$", "");
-        String apiKey = properties.getApiKey() != null ? properties.getApiKey().trim() : "";
+    private LlmResponse invokeChatCompletions(
+            String systemPrompt,
+            String userMessage,
+            boolean expectStructuredJson,
+            String resolvedProviderKey,
+            String configuredApiUrl,
+            String configuredApiKey,
+            String configuredModel
+    ) {
+        String baseUrl = (configuredApiUrl != null ? configuredApiUrl : properties.getApiUrl()).replaceAll("/+$", "");
+        String apiKey = configuredApiKey != null ? configuredApiKey.trim() : "";
+        String modelName = configuredModel != null && !configuredModel.isBlank()
+                ? configuredModel.trim()
+                : properties.getModel();
+
         boolean isLocalEndpoint = baseUrl.contains("localhost")
                 || baseUrl.contains("127.0.0.1")
                 || baseUrl.contains("host.docker.internal");
 
         if (apiKey.isBlank() && !isLocalEndpoint) {
-            throw new AiProviderUnavailableException("AI_API_KEY não configurada para o provedor HTTP.");
+            throw new AiProviderUnavailableException(
+                    "Chave de API não configurada para o provedor '" + resolvedProviderKey + "'."
+            );
         }
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -85,7 +135,7 @@ public class HttpLlmProviderClient implements LlmProviderClient {
         RestClient client = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
 
         Map<String, Object> payload = Map.of(
-                "model", properties.getModel(),
+                "model", modelName,
                 "temperature", 0.1,
                 "messages", List.of(
                         Map.of("role", "system", "content", systemPrompt),
@@ -104,7 +154,7 @@ public class HttpLlmProviderClient implements LlmProviderClient {
             String rawBody = req.body(payload).retrieve().body(String.class);
 
             long elapsedMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
-            return parseCompletionResponse(rawBody, elapsedMs, expectStructuredJson);
+            return parseCompletionResponse(rawBody, elapsedMs, expectStructuredJson, resolvedProviderKey, modelName);
         } catch (HttpStatusCodeException | ResourceAccessException ex) {
             throw new AiProviderUnavailableException("Falha/Timeout na API do provedor LLM: " + ex.getMessage(), ex);
         } catch (Exception ex) {
@@ -112,7 +162,13 @@ public class HttpLlmProviderClient implements LlmProviderClient {
         }
     }
 
-    private LlmResponse parseCompletionResponse(String rawBody, long elapsedMs, boolean expectStructuredJson) throws Exception {
+    private LlmResponse parseCompletionResponse(
+            String rawBody,
+            long elapsedMs,
+            boolean expectStructuredJson,
+            String resolvedProviderKey,
+            String modelName
+    ) throws Exception {
         JsonNode root = objectMapper.readTree(rawBody);
         String content = root.path("choices").path(0).path("message").path("content").asText("");
         int inputTokens = root.path("usage").path("prompt_tokens").asInt(0);
@@ -124,8 +180,8 @@ public class HttpLlmProviderClient implements LlmProviderClient {
                     .inputTokens(inputTokens)
                     .outputTokens(outputTokens)
                     .ttftMs(elapsedMs)
-                    .modelName(properties.getModel())
-                    .providerName(providerKey())
+                    .modelName(modelName)
+                    .providerName(resolvedProviderKey)
                     .build();
         }
 
@@ -143,8 +199,8 @@ public class HttpLlmProviderClient implements LlmProviderClient {
                 .inputTokens(inputTokens)
                 .outputTokens(outputTokens)
                 .ttftMs(elapsedMs)
-                .modelName(properties.getModel())
-                .providerName(providerKey())
+                .modelName(modelName)
+                .providerName(resolvedProviderKey)
                 .build();
     }
 

@@ -195,6 +195,31 @@ public class SettingService {
                 .orElse(true);
     }
 
+    @Transactional(readOnly = true)
+    public java.util.Optional<String> getConfiguredAiProvider() {
+        return settingRepository.findFirstByOrderByIdAsc()
+                .map(Setting::getAiProvider)
+                .filter(p -> p != null && !p.isBlank());
+    }
+
+    @CacheEvict(value = "publicSettings", allEntries = true)
+    @Transactional
+    public String setAiProvider(String rawProvider) {
+        String normalized = rawProvider != null ? rawProvider.trim().toUpperCase(Locale.ROOT) : "";
+        if (!"MOCK".equals(normalized) && !"GEMINI".equals(normalized) && !"GROQ".equals(normalized)) {
+            throw new BusinessException(
+                    "Provedor de IA inválido. Utilize MOCK, GEMINI ou GROQ.",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+        Setting setting = settingRepository.findFirstByOrderByIdAsc()
+                .orElseGet(this::createDefaultSettings);
+        setting.setAiProvider(normalized);
+        settingRepository.save(setting);
+        webSocketHandler.broadcastAfterCommit("settings", "AI_PROVIDER_UPDATED", normalized);
+        return normalized;
+    }
+
     @CacheEvict(value = "publicSettings", allEntries = true)
     @Transactional
     public boolean setAiAssistantEnabled(boolean enabled) {

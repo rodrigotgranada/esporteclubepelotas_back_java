@@ -97,8 +97,8 @@ public class AgentOrchestratorService {
         int inputTokens = 0;
         int outputTokens = 0;
         Long ttftMs = null;
-        String usedModel = properties.getModel();
-        String usedProvider = properties.getProvider();
+        String usedModel = llmGateway.getActiveModelName() != null ? llmGateway.getActiveModelName() : properties.getModel();
+        String usedProvider = llmGateway.getActiveProviderKey() != null ? llmGateway.getActiveProviderKey().toLowerCase() : properties.getProvider();
         String toolName = null;
         boolean toolSuccess = false;
         boolean fallbackUsed = false;

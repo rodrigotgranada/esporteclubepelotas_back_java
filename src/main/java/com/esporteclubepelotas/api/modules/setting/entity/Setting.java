@@ -161,6 +161,9 @@ public class Setting {
     @Column(name = "ai_assistant_enabled", nullable = false)
     private Boolean aiAssistantEnabled = true;
 
+    @Column(name = "ai_provider", length = 20)
+    private String aiProvider;
+
     @Builder.Default
     @Column(name = "developer_credit_enabled", nullable = false)
     private Boolean developerCreditEnabled = false;

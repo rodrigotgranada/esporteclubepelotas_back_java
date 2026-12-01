@@ -14,6 +14,10 @@ import java.util.List;
 @AllArgsConstructor
 public class AiMetricsSummaryDto {
     private boolean assistantEnabled;
+    private String activeProvider;
+    private String activeModel;
+    private boolean geminiConfigured;
+    private boolean groqConfigured;
     private long totalExecutions;
     private BigDecimal totalEstimatedCostUsd;
     private double averageLatencyMs;

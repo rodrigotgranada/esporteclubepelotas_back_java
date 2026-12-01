@@ -47,9 +47,18 @@ public class AiMetricsService {
         List<AiExecutionMetric> all = metricRepository.findAll();
         long total = all.size();
 
+        String activeProvider = llmGatewayService.getActiveProviderKey();
+        String activeModel = llmGatewayService.getActiveModelName();
+        boolean geminiConfigured = llmGatewayService.isGeminiConfigured();
+        boolean groqConfigured = llmGatewayService.isGroqConfigured();
+
         if (total == 0) {
             return AiMetricsSummaryDto.builder()
                     .assistantEnabled(assistantEnabled)
+                    .activeProvider(activeProvider)
+                    .activeModel(activeModel)
+                    .geminiConfigured(geminiConfigured)
+                    .groqConfigured(groqConfigured)
                     .totalExecutions(0)
                     .totalEstimatedCostUsd(BigDecimal.ZERO)
                     .averageLatencyMs(0.0)
@@ -131,6 +140,10 @@ public class AiMetricsService {
 
         return AiMetricsSummaryDto.builder()
                 .assistantEnabled(assistantEnabled)
+                .activeProvider(activeProvider)
+                .activeModel(activeModel)
+                .geminiConfigured(geminiConfigured)
+                .groqConfigured(groqConfigured)
                 .totalExecutions(total)
                 .totalEstimatedCostUsd(totalCost.setScale(6, RoundingMode.HALF_UP))
                 .averageLatencyMs(round2((double) latencySum / total))

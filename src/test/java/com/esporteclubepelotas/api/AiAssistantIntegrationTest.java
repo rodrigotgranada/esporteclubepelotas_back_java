@@ -252,6 +252,27 @@ class AiAssistantIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.enabled").value(true));
 
+        // Troca dinâmica de provedor exclusiva OWNER (ADMIN recebe 403)
+        mockMvc.perform(put("/ai/assistant/admin/provider")
+                        .header("Authorization", "Bearer " + gestorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"provider\":\"GROQ\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/ai/assistant/admin/provider")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"provider\":\"GROQ\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeProvider").value("GROQ"));
+
+        mockMvc.perform(put("/ai/assistant/admin/provider")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"provider\":\"MOCK\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeProvider").value("MOCK"));
+
         // Limpeza dos registros de teste
         pendingActionRepository.deleteById(actionId);
         newsArticleRepository.deleteById(createdArticleId);
