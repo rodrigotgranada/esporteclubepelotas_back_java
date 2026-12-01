@@ -1,0 +1,104 @@
+package com.esporteclubepelotas.api.modules.ai.controller;
+
+import com.esporteclubepelotas.api.common.dto.PageResponseDto;
+import com.esporteclubepelotas.api.common.security.CurrentUser;
+import com.esporteclubepelotas.api.common.security.UserPrincipal;
+import com.esporteclubepelotas.api.modules.ai.dto.*;
+import com.esporteclubepelotas.api.modules.ai.entity.AiPendingActionStatus;
+import com.esporteclubepelotas.api.modules.ai.service.AgentOrchestratorService;
+import com.esporteclubepelotas.api.modules.ai.service.AiMetricsService;
+import com.esporteclubepelotas.api.modules.ai.service.AiPendingActionService;
+import com.esporteclubepelotas.api.modules.audit.annotation.AuditLog;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/ai/assistant/admin")
+@RequiredArgsConstructor
+@SecurityRequirement(name = "bearerAuth")
+@Tag(name = "AI Copilot & Metrics Admin", description = "Copiloto pós-jogo (Human-in-the-Loop) e métricas de IA")
+public class AiAdminController {
+
+    private final AgentOrchestratorService orchestratorService;
+    private final AiPendingActionService pendingActionService;
+    private final AiMetricsService metricsService;
+
+    @PostMapping("/post-match-draft")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'EDITOR')")
+    @AuditLog(module = "AI_COPILOT", action = "CREATE_DRAFT_PROPOSAL", description = "Geração de proposta de rascunho pós-jogo pela IA aguardando aprovação humana")
+    @Operation(summary = "Solicita rascunho pós-jogo à IA (cria ação AGUARDANDO_APROVACAO sem alterar news_articles)")
+    public ResponseEntity<AiChatResponseDto> requestPostMatchDraft(
+            @Valid @RequestBody AiPostMatchDraftRequestDto request,
+            @CurrentUser UserPrincipal principal
+    ) {
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("matchId", request.getMatchId().toString());
+        if (request.getCategoryId() != null) {
+            metadata.put("categoryId", request.getCategoryId());
+        }
+
+        String prompt = String.format(
+                "Gerar rascunho resumo pós-jogo da partida %s com tom %s.",
+                request.getMatchId(),
+                request.getTone()
+        );
+        AiChatResponseDto response = orchestratorService.handleAdminCopilot(prompt, principal.getId(), metadata);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @GetMapping("/actions")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'EDITOR')")
+    @Operation(summary = "Lista ações propostas pela IA (ex.: AGUARDANDO_APROVACAO)")
+    public ResponseEntity<PageResponseDto<AiPendingActionDto>> listPendingActions(
+            @RequestParam(required = false) AiPendingActionStatus status,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "20") int limit
+    ) {
+        return ResponseEntity.ok(pendingActionService.listActions(status, page, limit));
+    }
+
+    @PostMapping("/actions/{actionId}/approve")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'EDITOR')")
+    @AuditLog(module = "AI_COPILOT", action = "APPROVE_ACTION", description = "Aprovação humana de ação gerada pela IA criando rascunho oficial")
+    @Operation(summary = "Aprova manualmente ação da IA e grava rascunho oficial em news_articles")
+    public ResponseEntity<AiPendingActionDto> approveAction(
+            @PathVariable UUID actionId,
+            @RequestBody(required = false) AiActionReviewRequestDto request,
+            @CurrentUser UserPrincipal principal
+    ) {
+        String categoryId = request != null ? request.getCategoryId() : null;
+        String notes = request != null ? request.getNotes() : null;
+        return ResponseEntity.ok(pendingActionService.approveAction(actionId, principal.getId(), categoryId, notes));
+    }
+
+    @PostMapping("/actions/{actionId}/reject")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'EDITOR')")
+    @AuditLog(module = "AI_COPILOT", action = "REJECT_ACTION", description = "Rejeição humana de proposta gerada pela IA")
+    @Operation(summary = "Rejeita proposta da IA sem publicar nem criar matéria")
+    public ResponseEntity<AiPendingActionDto> rejectAction(
+            @PathVariable UUID actionId,
+            @RequestBody(required = false) AiActionReviewRequestDto request,
+            @CurrentUser UserPrincipal principal
+    ) {
+        String notes = request != null ? request.getNotes() : null;
+        return ResponseEntity.ok(pendingActionService.rejectAction(actionId, principal.getId(), notes));
+    }
+
+    @GetMapping("/metrics/summary")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
+    @Operation(summary = "Resumo gerencial das execuções de IA (custo, latência, TTFT, sucesso de tools, guardrails e fallback)")
+    public ResponseEntity<AiMetricsSummaryDto> getMetricsSummary() {
+        return ResponseEntity.ok(metricsService.getSummary());
+    }
+}

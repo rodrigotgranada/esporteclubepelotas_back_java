@@ -198,7 +198,7 @@ public class NewsletterService {
         subscriberRepository.delete(subscriber);
     }
 
-    private String buildUnsubscribeUrl(String token) {
+    public String buildUnsubscribeUrl(String token) {
         String baseUrl = (frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl : "http://localhost:7999")
                 .replaceAll("/+$", "");
         return baseUrl + "/newsletter/cancelar?token=" + token;

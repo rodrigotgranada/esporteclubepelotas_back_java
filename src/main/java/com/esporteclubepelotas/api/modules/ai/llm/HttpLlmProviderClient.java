@@ -1,0 +1,145 @@
+package com.esporteclubepelotas.api.modules.ai.llm;
+
+import com.esporteclubepelotas.api.modules.ai.config.AiAssistantProperties;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestClient;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+@Slf4j
+@Component
+public class HttpLlmProviderClient implements LlmProviderClient {
+
+    private final AiAssistantProperties properties;
+    private final ObjectMapper objectMapper;
+
+    public HttpLlmProviderClient(AiAssistantProperties properties, ObjectMapper objectMapper) {
+        this.properties = properties;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    public String providerKey() {
+        return "http";
+    }
+
+    @Override
+    public LlmResponse planAction(LlmRequest request) {
+        String systemPrompt = request.getSystemInstructions() + "\n"
+                + "Responda estritamente em JSON no formato: "
+                + "{\"action\":\"TOOL\"|\"ANSWER\",\"toolName\":string|null,\"toolArguments\":object,\"answer\":string|null}. "
+                + "Tools disponíveis: " + String.join(", ", request.getAvailableTools());
+        return invokeChatCompletions(systemPrompt, request.getUserPrompt(), true);
+    }
+
+    @Override
+    public LlmResponse composeGroundedAnswer(LlmRequest request, String toolName, Map<String, Object> toolResult) {
+        try {
+            String contextJson = objectMapper.writeValueAsString(toolResult);
+            String systemPrompt = "Você é o Assistente do Lobão (E.C. Pelotas). "
+                    + "Responda em português exclusivamente com base nos dados JSON fornecidos pela tool '"
+                    + toolName + "'. Nunca invente placares, datas ou nomes.";
+            String userMessage = "Pergunta: " + request.getUserPrompt() + "\nDados oficiais JSON: " + contextJson;
+            return invokeChatCompletions(systemPrompt, userMessage, false);
+        } catch (AiProviderUnavailableException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new AiProviderUnavailableException("Falha ao serializar contexto grounded para LLM HTTP.", ex);
+        }
+    }
+
+    private LlmResponse invokeChatCompletions(String systemPrompt, String userMessage, boolean expectStructuredJson) {
+        if (properties.getApiKey() == null || properties.getApiKey().isBlank()) {
+            throw new AiProviderUnavailableException("AI_API_KEY não configurada para o provedor HTTP.");
+        }
+
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        int timeout = Math.max(500, properties.getTimeoutMs());
+        factory.setConnectTimeout(Duration.ofMillis(timeout));
+        factory.setReadTimeout(Duration.ofMillis(timeout));
+
+        String baseUrl = properties.getApiUrl().replaceAll("/+$", "");
+        RestClient client = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
+
+        Map<String, Object> payload = Map.of(
+                "model", properties.getModel(),
+                "temperature", 0.1,
+                "messages", List.of(
+                        Map.of("role", "system", "content", systemPrompt),
+                        Map.of("role", "user", "content", userMessage)
+                )
+        );
+
+        long startNs = System.nanoTime();
+        try {
+            String rawBody = client.post()
+                    .uri("/chat/completions")
+                    .header("Authorization", "Bearer " + properties.getApiKey().trim())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(String.class);
+
+            long elapsedMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
+            return parseCompletionResponse(rawBody, elapsedMs, expectStructuredJson);
+        } catch (HttpStatusCodeException | ResourceAccessException ex) {
+            throw new AiProviderUnavailableException("Falha/Timeout na API do provedor LLM: " + ex.getMessage(), ex);
+        } catch (Exception ex) {
+            throw new AiProviderUnavailableException("Erro inesperado ao consultar API LLM: " + ex.getMessage(), ex);
+        }
+    }
+
+    private LlmResponse parseCompletionResponse(String rawBody, long elapsedMs, boolean expectStructuredJson) throws Exception {
+        JsonNode root = objectMapper.readTree(rawBody);
+        String content = root.path("choices").path(0).path("message").path("content").asText("");
+        int inputTokens = root.path("usage").path("prompt_tokens").asInt(0);
+        int outputTokens = root.path("usage").path("completion_tokens").asInt(0);
+
+        if (!expectStructuredJson) {
+            return LlmResponse.builder()
+                    .answerText(content)
+                    .inputTokens(inputTokens)
+                    .outputTokens(outputTokens)
+                    .ttftMs(elapsedMs)
+                    .modelName(properties.getModel())
+                    .providerName(providerKey())
+                    .build();
+        }
+
+        JsonNode parsed = objectMapper.readTree(stripCodeFences(content));
+        String action = parsed.path("action").asText("ANSWER");
+        String toolName = "TOOL".equalsIgnoreCase(action) ? parsed.path("toolName").asText(null) : null;
+        Map<String, Object> toolArgs = parsed.has("toolArguments") && parsed.get("toolArguments").isObject()
+                ? objectMapper.convertValue(parsed.get("toolArguments"), new TypeReference<>() {})
+                : Map.of();
+
+        return LlmResponse.builder()
+                .answerText(parsed.path("answer").isNull() ? null : parsed.path("answer").asText(null))
+                .toolCallName(toolName)
+                .toolArguments(toolArgs)
+                .inputTokens(inputTokens)
+                .outputTokens(outputTokens)
+                .ttftMs(elapsedMs)
+                .modelName(properties.getModel())
+                .providerName(providerKey())
+                .build();
+    }
+
+    private String stripCodeFences(String content) {
+        String trimmed = content != null ? content.trim() : "";
+        if (trimmed.startsWith("```")) {
+            trimmed = trimmed.replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "");
+        }
+        return trimmed;
+    }
+}

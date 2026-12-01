@@ -84,6 +84,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 allowed = rateLimiterService.tryAcquire("poll-vote:" + clientIp, 15, ONE_MINUTE_MS);
             } else if (path.contains("/sponsors/") && path.endsWith("/click")) {
                 allowed = rateLimiterService.tryAcquire("sponsor-click:" + clientIp, 30, ONE_MINUTE_MS);
+            } else if (path.endsWith("/ai/assistant/chat")) {
+                allowed = rateLimiterService.tryAcquire("ai-chat:" + clientIp, 15, ONE_MINUTE_MS);
             }
         } else if ("GET".equalsIgnoreCase(method) && path.endsWith("/users/check-availability")) {
             allowed = rateLimiterService.tryAcquire("check-avail:" + clientIp, 20, ONE_MINUTE_MS);

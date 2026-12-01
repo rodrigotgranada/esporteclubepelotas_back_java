@@ -18,7 +18,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -40,6 +42,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@TestPropertySource(properties = {
+        "app.workflow.worker-enabled=true",
+        "app.workflow.initial-delay-ms=50",
+        "app.workflow.poll-interval-ms=250"
+})
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 public class NewsletterIntegrationTest {
 
     @Autowired
@@ -127,7 +135,7 @@ public class NewsletterIntegrationTest {
         String articleId = objectMapper.readTree(newsResult.getResponse().getContentAsString()).get("id").asText();
 
         verify(emailService, timeout(4000).times(1))
-                .sendHtmlEmail(eq(email), eq("📰 E.C. Pelotas: Lobo vence jogo-treino na Boca do Lobo"), contains(subscriber.getUnsubscribeToken()));
+                .sendHtmlEmailSync(eq(email), eq("📰 E.C. Pelotas: Lobo vence jogo-treino na Boca do Lobo"), contains(subscriber.getUnsubscribeToken()));
 
         clearInvocations(emailService);
 
@@ -145,7 +153,7 @@ public class NewsletterIntegrationTest {
 
         Thread.sleep(300);
         verify(emailService, timeout(500).times(0))
-                .sendHtmlEmail(eq(email), contains("Lobo vence jogo-treino"), contains(subscriber.getUnsubscribeToken()));
+                .sendHtmlEmailSync(eq(email), contains("Lobo vence jogo-treino"), contains(subscriber.getUnsubscribeToken()));
 
         // Descadastro via token público com motivo selecionado
         UnsubscribeNewsletterDto unsubDto = UnsubscribeNewsletterDto.builder()

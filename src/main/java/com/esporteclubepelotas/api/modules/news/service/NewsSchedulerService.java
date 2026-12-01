@@ -4,7 +4,7 @@ import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
 import com.esporteclubepelotas.api.modules.news.entity.NewsArticle;
 import com.esporteclubepelotas.api.modules.news.entity.NewsStatus;
 import com.esporteclubepelotas.api.modules.news.repository.NewsArticleRepository;
-import com.esporteclubepelotas.api.modules.newsletter.service.NewsletterService;
+import com.esporteclubepelotas.api.modules.news.workflow.NewsPublishWorkflowOutbox;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
@@ -23,7 +23,7 @@ public class NewsSchedulerService {
 
     private final NewsArticleRepository articleRepository;
     private final PortalWebSocketHandler webSocketHandler;
-    private final NewsletterService newsletterService;
+    private final NewsPublishWorkflowOutbox newsPublishWorkflowOutbox;
     private final CacheManager cacheManager;
 
     @Scheduled(cron = "0 * * * * *")
@@ -52,7 +52,7 @@ public class NewsSchedulerService {
                 log.info("[NewsScheduler] Publicadas {} matéria(s) agendada(s) automaticamente.", publishedCount);
                 webSocketHandler.broadcastAfterCommit("news", "SCHEDULED_PUBLISHED", null, null);
                 for (NewsArticle article : dueForNewsletter) {
-                    newsletterService.dispatchArticleAfterCommit(article);
+                    newsPublishWorkflowOutbox.enqueueArticlePublication(article);
                 }
             }
         } catch (Exception ex) {
