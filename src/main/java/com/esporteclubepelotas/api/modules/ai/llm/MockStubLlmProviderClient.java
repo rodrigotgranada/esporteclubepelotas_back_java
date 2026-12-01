@@ -77,6 +77,14 @@ public class MockStubLlmProviderClient implements LlmProviderClient {
             return toolCallResponse("buscarUltimasNoticias", Map.of("limit", 5), inputTokens, 22, 15L);
         }
 
+        if (normalized.contains("cor") || normalized.contains("azul") || normalized.contains("amarelo")
+                || normalized.contains("mascote") || normalized.contains("simbolo")
+                || normalized.contains("escudo") || normalized.contains("bandeira")
+                || normalized.contains("hino") || normalized.contains("historia")
+                || normalized.contains("fundacao") || normalized.contains("titulo")) {
+            return toolCallResponse("buscarIdentidadeClube", Map.of(), inputTokens, 20, 14L);
+        }
+
         String directReply = "Sou o Assistente do Lobão! Posso consultar no portal oficial o próximo jogo, "
                 + "os lances do minuto a minuto, o elenco, o Estádio Boca do Lobo, planos de sócio e últimas notícias do Pelotas.";
         return LlmResponse.builder()
@@ -265,6 +273,16 @@ public class MockStubLlmProviderClient implements LlmProviderClient {
                 }
             }
             return sb.toString();
+        }
+
+        if ("buscarIdentidadeClube".equals(toolName)) {
+            return String.format(
+                    "%s (%s) — Fundação: %s.\nCores oficiais: %s.",
+                    result.getOrDefault("clubName", "Esporte Clube Pelotas"),
+                    result.getOrDefault("nickname", "Lobão / Áureo-Cerúleo"),
+                    result.getOrDefault("foundedAt", "11 de outubro de 1908"),
+                    result.getOrDefault("officialColors", "Azul Cerúleo e Amarelo Ouro")
+            );
         }
 
         return "Consulta determinística concluída com dados oficiais do Esporte Clube Pelotas.";

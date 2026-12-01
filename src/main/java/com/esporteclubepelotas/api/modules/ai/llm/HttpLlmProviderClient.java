@@ -59,8 +59,9 @@ public class HttpLlmProviderClient implements LlmProviderClient {
                 + "Você deve responder ESTRITAMENTE um único objeto JSON válido (sem markdown), neste formato:\n"
                 + "{\"action\":\"TOOL\"|\"ANSWER\",\"toolName\":string|null,\"toolArguments\":object,\"answer\":string|null}\n"
                 + "Regras:\n"
-                + "- Use action=\"TOOL\" sempre que a pergunta envolver próximo jogo, lances, elenco, Estádio Boca do Lobo, planos de sócio, notícias recentes ou geração de rascunho.\n"
-                + "- Use action=\"ANSWER\" apenas para saudações ou dúvidas gerais/históricas sobre o Esporte Clube Pelotas (Lobão, fundado em 11/10/1908, Pelotas/RS).\n"
+                + "- Use action=\"TOOL\" para TODA pergunta factual sobre o clube: próximo jogo, lances, elenco, Estádio Boca do Lobo, planos de sócio, notícias, cores, símbolos, mascote, escudo, bandeira, hino, história, fundação, títulos ou rascunho.\n"
+                + "- Para cores, mascote, escudo, bandeira, hino, fundação, história ou títulos, chame buscarIdentidadeClube.\n"
+                + "- Use action=\"ANSWER\" EXCLUSIVAMENTE para saudações simples (ex.: oi, olá, bom dia, obrigado).\n"
                 + "- Nunca invente campos extras em toolArguments.\n"
                 + "Tools disponíveis:\n- " + String.join("\n- ", tools);
         return invokeChatCompletions(systemPrompt, request.getUserPrompt(), true, resolvedProviderKey, apiUrl, apiKey, modelName);
@@ -90,9 +91,10 @@ public class HttpLlmProviderClient implements LlmProviderClient {
     ) {
         try {
             String contextJson = objectMapper.writeValueAsString(toolResult);
-            String systemPrompt = "Você é o Assistente do Lobão (E.C. Pelotas). "
+            String systemPrompt = "Você é o Assistente do Lobão (E.C. Pelotas, Áureo-Cerúleo — cores oficiais Azul Cerúleo e Amarelo Ouro). "
                     + "Responda em português exclusivamente com base nos dados JSON fornecidos pela tool '"
-                    + toolName + "'. Nunca invente placares, datas ou nomes.";
+                    + toolName + "'. Nunca invente cores, placares, datas ou nomes. "
+                    + "Escreva em formato limpo para chat (evite tabelas Markdown largas; use listas curtas com '•' e seja objetivo, até ~900 caracteres).";
             String userMessage = "Pergunta: " + request.getUserPrompt() + "\nDados oficiais JSON: " + contextJson;
             return invokeChatCompletions(systemPrompt, userMessage, false, resolvedProviderKey, apiUrl, apiKey, modelName);
         } catch (AiProviderUnavailableException ex) {

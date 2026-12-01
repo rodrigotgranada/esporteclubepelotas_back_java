@@ -130,6 +130,15 @@ public class OutputGuardrailService {
                         toolResult.getOrDefault("count", 0)
                 );
             }
+            if ("buscarIdentidadeClube".equals(toolName) && Boolean.TRUE.equals(toolResult.get("found"))) {
+                return String.format(
+                        "%s (%s), fundado em %s. Cores oficiais: %s.",
+                        toolResult.getOrDefault("clubName", "Esporte Clube Pelotas"),
+                        toolResult.getOrDefault("nickname", "Lobão / Áureo-Cerúleo"),
+                        toolResult.getOrDefault("foundedAt", "11 de outubro de 1908"),
+                        toolResult.getOrDefault("officialColors", "Azul Cerúleo e Amarelo Ouro")
+                );
+            }
         }
         return "O Assistente do Lobão está temporariamente em modo de contingência. "
                 + "Consulte o calendário oficial de jogos e notícias diretamente no portal.";

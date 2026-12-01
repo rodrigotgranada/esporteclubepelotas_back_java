@@ -86,7 +86,7 @@ public class AgentOrchestratorService {
         List<String> availableToolDescriptions = toolRegistry.listAvailableToolDescriptions(adminPrivileges);
         LlmRequest llmRequest = LlmRequest.builder()
                 .userPrompt(inputCheck.getSanitizedPrompt())
-                .systemInstructions("Você é o Assistente oficial do Esporte Clube Pelotas (Lobão). Use Tools determinísticas sempre que precisar de dados reais.")
+                .systemInstructions("Você é o Assistente oficial do Esporte Clube Pelotas (Lobão, o Áureo-Cerúleo — cores oficiais Azul Cerúleo e Amarelo Ouro, fundado em 11/10/1908). NUNCA responda fatos sobre o clube de memória: use sempre uma Tool determinística.")
                 .promptVersion(promptVersion)
                 .mode(adminPrivileges ? "ADMIN_COPILOT" : "FAN_CHAT")
                 .availableTools(availableTools)
