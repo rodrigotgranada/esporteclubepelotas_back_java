@@ -9,6 +9,7 @@ import com.esporteclubepelotas.api.modules.ai.service.AgentOrchestratorService;
 import com.esporteclubepelotas.api.modules.ai.service.AiMetricsService;
 import com.esporteclubepelotas.api.modules.ai.service.AiPendingActionService;
 import com.esporteclubepelotas.api.modules.audit.annotation.AuditLog;
+import com.esporteclubepelotas.api.modules.setting.service.SettingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,6 +34,7 @@ public class AiAdminController {
     private final AgentOrchestratorService orchestratorService;
     private final AiPendingActionService pendingActionService;
     private final AiMetricsService metricsService;
+    private final SettingService settingService;
 
     @PostMapping("/post-match-draft")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN', 'EDITOR')")
@@ -95,10 +97,23 @@ public class AiAdminController {
         return ResponseEntity.ok(pendingActionService.rejectAction(actionId, principal.getId(), notes));
     }
 
+    @PutMapping("/toggle")
+    @PreAuthorize("hasRole('OWNER')")
+    @AuditLog(module = "AI_COPILOT", action = "TOGGLE_ASSISTANT", description = "Ativação/desativação global do Assistente do Lobão pelo Proprietário")
+    @Operation(summary = "Ativa ou desativa globalmente o Assistente de IA no portal público (exclusivo OWNER)")
+    public ResponseEntity<Map<String, Boolean>> toggleAssistant(
+            @Valid @RequestBody AiAssistantToggleRequestDto request
+    ) {
+        boolean updated = settingService.setAiAssistantEnabled(Boolean.TRUE.equals(request.getEnabled()));
+        return ResponseEntity.ok(Map.of("enabled", updated));
+    }
+
     @GetMapping("/metrics/summary")
     @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
-    @Operation(summary = "Resumo gerencial das execuções de IA (custo, latência, TTFT, sucesso de tools, guardrails e fallback)")
-    public ResponseEntity<AiMetricsSummaryDto> getMetricsSummary() {
-        return ResponseEntity.ok(metricsService.getSummary());
+    @Operation(summary = "Resumo gerencial e série diária FinOps das execuções de IA")
+    public ResponseEntity<AiMetricsSummaryDto> getMetricsSummary(
+            @RequestParam(defaultValue = "14") int days
+    ) {
+        return ResponseEntity.ok(metricsService.getSummary(days));
     }
 }

@@ -158,6 +158,10 @@ public class Setting {
     private Boolean newsletterIsActive = true;
 
     @Builder.Default
+    @Column(name = "ai_assistant_enabled", nullable = false)
+    private Boolean aiAssistantEnabled = true;
+
+    @Builder.Default
     @Column(name = "developer_credit_enabled", nullable = false)
     private Boolean developerCreditEnabled = false;
 

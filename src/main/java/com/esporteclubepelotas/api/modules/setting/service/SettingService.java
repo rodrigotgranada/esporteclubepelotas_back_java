@@ -130,6 +130,12 @@ public class SettingService {
                 if (dto.getStoreHasMemberDiscount() != null) setting.setStoreHasMemberDiscount(dto.getStoreHasMemberDiscount());
                 if (dto.getStoreMemberDiscountText() != null) setting.setStoreMemberDiscountText(dto.getStoreMemberDiscountText().trim());
                 if (dto.getNewsletterIsActive() != null) setting.setNewsletterIsActive(dto.getNewsletterIsActive());
+                if (dto.getAiAssistantEnabled() != null) {
+                    if (!isCurrentUserOwner()) {
+                        throw new ForbiddenException("Apenas o usuário OWNER pode ativar ou desativar o Assistente de IA.");
+                    }
+                    setting.setAiAssistantEnabled(dto.getAiAssistantEnabled());
+                }
 
                 applyDeveloperCreditUpdates(setting, dto);
             }
@@ -180,6 +186,28 @@ public class SettingService {
                 .provider(provider)
                 .externalUrl(externalUrl)
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isAiAssistantEnabled() {
+        return settingRepository.findFirstByOrderByIdAsc()
+                .map(s -> !Boolean.FALSE.equals(s.getAiAssistantEnabled()))
+                .orElse(true);
+    }
+
+    @CacheEvict(value = "publicSettings", allEntries = true)
+    @Transactional
+    public boolean setAiAssistantEnabled(boolean enabled) {
+        Setting setting = settingRepository.findFirstByOrderByIdAsc()
+                .orElseGet(this::createDefaultSettings);
+        setting.setAiAssistantEnabled(enabled);
+        settingRepository.save(setting);
+        webSocketHandler.broadcastAfterCommit(
+                "settings",
+                enabled ? "AI_ASSISTANT_ENABLED" : "AI_ASSISTANT_DISABLED",
+                "global"
+        );
+        return enabled;
     }
 
     @Transactional

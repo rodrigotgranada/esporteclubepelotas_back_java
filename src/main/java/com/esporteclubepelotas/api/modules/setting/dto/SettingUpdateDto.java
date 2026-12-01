@@ -46,6 +46,7 @@ public class SettingUpdateDto {
     private Boolean storeHasMemberDiscount;
     private String storeMemberDiscountText;
     private Boolean newsletterIsActive;
+    private Boolean aiAssistantEnabled;
     private Boolean developerCreditEnabled;
 
     @Size(max = 120, message = "O nome de exibição do desenvolvedor deve ter no máximo 120 caracteres.")

@@ -16,6 +16,7 @@ import com.esporteclubepelotas.api.modules.ai.tool.ToolValidationException;
 import com.esporteclubepelotas.api.modules.ai.tool.impl.BuscarUltimosLancesPartidaTool;
 import com.esporteclubepelotas.api.modules.match.repository.MatchEventRepository;
 import com.esporteclubepelotas.api.modules.match.repository.MatchRepository;
+import com.esporteclubepelotas.api.modules.setting.service.SettingService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
@@ -51,6 +52,9 @@ class AiAssistantGuardrailAndToolUnitTest {
     @Mock
     private MatchEventRepository matchEventRepository;
 
+    @Mock
+    private SettingService settingService;
+
     private AiAssistantProperties properties;
     private InputGuardrailService inputGuardrail;
     private OutputGuardrailService outputGuardrail;
@@ -76,7 +80,7 @@ class AiAssistantGuardrailAndToolUnitTest {
         BuscarUltimosLancesPartidaTool lancesTool =
                 new BuscarUltimosLancesPartidaTool(matchRepository, matchEventRepository);
         toolRegistry = new ToolRegistryAndValidator(validator, objectMapper, List.of(lancesTool));
-        metricsService = new AiMetricsService(metricRepository, llmGatewayService);
+        metricsService = new AiMetricsService(metricRepository, llmGatewayService, settingService);
         orchestrator = new AgentOrchestratorService(
                 properties, inputGuardrail, outputGuardrail, toolRegistry, llmGatewayService, metricsService
         );

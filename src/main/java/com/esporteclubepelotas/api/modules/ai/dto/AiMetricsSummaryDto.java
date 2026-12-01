@@ -6,12 +6,14 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class AiMetricsSummaryDto {
+    private boolean assistantEnabled;
     private long totalExecutions;
     private BigDecimal totalEstimatedCostUsd;
     private double averageLatencyMs;
@@ -24,4 +26,18 @@ public class AiMetricsSummaryDto {
     private double fallbackRate;
     private double averageGroundednessScore;
     private String circuitBreakerState;
+    private List<DailyAiMetricDto> dailySeries;
+
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class DailyAiMetricDto {
+        private String date;
+        private long executions;
+        private long inputTokens;
+        private long outputTokens;
+        private long totalTokens;
+        private BigDecimal estimatedCostUsd;
+    }
 }

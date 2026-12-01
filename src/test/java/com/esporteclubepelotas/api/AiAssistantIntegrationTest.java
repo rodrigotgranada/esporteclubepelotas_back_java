@@ -44,6 +44,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
@@ -214,13 +215,42 @@ class AiAssistantIntegrationTest {
                         .header("Authorization", "Bearer " + userToken))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(get("/ai/assistant/admin/metrics/summary")
+        mockMvc.perform(get("/ai/assistant/admin/metrics/summary?days=7")
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assistantEnabled").value(true))
                 .andExpect(jsonPath("$.totalExecutions").isNumber())
                 .andExpect(jsonPath("$.totalTokens").isNumber())
                 .andExpect(jsonPath("$.guardrailBlockRate").isNumber())
-                .andExpect(jsonPath("$.fallbackRate").isNumber());
+                .andExpect(jsonPath("$.fallbackRate").isNumber())
+                .andExpect(jsonPath("$.dailySeries.length()").value(7));
+
+        // Kill Switch exclusivo OWNER: ADMIN comum recebe 403, OWNER consegue desligar (503 no chat) e religar
+        String gestorToken = loginAs("gestor@esporteclubepelotas.com.br", "admin123");
+        mockMvc.perform(put("/ai/assistant/admin/toggle")
+                        .header("Authorization", "Bearer " + gestorToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/ai/assistant/admin/toggle")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(false));
+
+        mockMvc.perform(post("/ai/assistant/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"prompt\":\"Qual o próximo jogo?\"}"))
+                .andExpect(status().isServiceUnavailable());
+
+        mockMvc.perform(put("/ai/assistant/admin/toggle")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"enabled\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.enabled").value(true));
 
         // Limpeza dos registros de teste
         pendingActionRepository.deleteById(actionId);
