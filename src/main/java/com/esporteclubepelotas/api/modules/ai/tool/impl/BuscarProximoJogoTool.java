@@ -40,6 +40,11 @@ public class BuscarProximoJogoTool implements AgentTool<BuscarProximoJogoTool.Ar
     }
 
     @Override
+    public String descriptionForLlm() {
+        return "buscarProximoJogo({}): Retorna data, horário, adversário, estádio e campeonato do próximo jogo oficial.";
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Map<String, Object> execute(Args arguments, ToolExecutionContext context) {
         Optional<Match> nextOpt = matchRepository.findNextMatch(Instant.now());

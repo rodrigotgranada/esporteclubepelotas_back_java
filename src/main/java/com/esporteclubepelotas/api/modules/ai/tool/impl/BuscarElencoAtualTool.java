@@ -43,6 +43,12 @@ public class BuscarElencoAtualTool implements AgentTool<BuscarElencoAtualTool.Ar
     }
 
     @Override
+    public String descriptionForLlm() {
+        return "buscarElencoAtual({category: \"PROFESSIONAL\"|\"FEMININE\"|\"SUB_20\", search?: string}): "
+                + "Lista comissão técnica e atletas do elenco ativo.";
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Map<String, Object> execute(Args arguments, ToolExecutionContext context) {
         Optional<Squad> squadOpt = squadRepository

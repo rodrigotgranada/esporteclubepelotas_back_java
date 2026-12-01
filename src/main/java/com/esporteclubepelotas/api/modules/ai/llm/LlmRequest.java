@@ -14,5 +14,6 @@ public class LlmRequest {
     String promptVersion;
     String mode; // FAN_CHAT ou ADMIN_COPILOT
     List<String> availableTools;
+    List<String> availableToolDescriptions;
     Map<String, Object> metadata;
 }

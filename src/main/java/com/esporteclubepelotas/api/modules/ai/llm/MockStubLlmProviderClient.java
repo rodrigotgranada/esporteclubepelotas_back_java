@@ -57,12 +57,28 @@ public class MockStubLlmProviderClient implements LlmProviderClient {
 
         if (normalized.contains("proximo") || normalized.contains("jogo")
                 || normalized.contains("partida") || normalized.contains("horario")
-                || normalized.contains("estadio") || normalized.contains("boca do lobo")) {
+                || normalized.contains("quando joga")) {
             return toolCallResponse("buscarProximoJogo", Map.of(), inputTokens, 20, 14L);
         }
 
+        if (normalized.contains("boca do lobo") || normalized.contains("estadio")
+                || normalized.contains("endereco") || normalized.contains("onde fica")
+                || normalized.contains("capacidade") || normalized.contains("gramado")) {
+            return toolCallResponse("buscarInfoEstadio", Map.of(), inputTokens, 20, 14L);
+        }
+
+        if (normalized.contains("socio") || normalized.contains("plano")
+                || normalized.contains("mensalidade") || normalized.contains("associar")) {
+            return toolCallResponse("buscarPlanosSocio", Map.of(), inputTokens, 20, 14L);
+        }
+
+        if (normalized.contains("noticia") || normalized.contains("materia")
+                || normalized.contains("novidade")) {
+            return toolCallResponse("buscarUltimasNoticias", Map.of("limit", 5), inputTokens, 22, 15L);
+        }
+
         String directReply = "Sou o Assistente do Lobão! Posso consultar no portal oficial o próximo jogo, "
-                + "os lances do minuto a minuto e o elenco atualizado do Esporte Clube Pelotas.";
+                + "os lances do minuto a minuto, o elenco, o Estádio Boca do Lobo, planos de sócio e últimas notícias do Pelotas.";
         return LlmResponse.builder()
                 .answerText(directReply)
                 .inputTokens(inputTokens)
@@ -202,6 +218,53 @@ public class MockStubLlmProviderClient implements LlmProviderClient {
                     result.getOrDefault("status", "AGUARDANDO_APROVACAO"),
                     result.getOrDefault("proposedTitle", "")
             );
+        }
+
+        if ("buscarInfoEstadio".equals(toolName)) {
+            if (!Boolean.TRUE.equals(result.get("found"))) {
+                return String.valueOf(result.getOrDefault("message", "Informações do Estádio Boca do Lobo indisponíveis."));
+            }
+            return String.format(
+                    "%s\nEndereço: %s\nCapacidade: %s\nInauguração: %s\nDimensões do gramado: %s",
+                    result.getOrDefault("title", "Estádio Boca do Lobo"),
+                    result.getOrDefault("address", "Não informado"),
+                    result.getOrDefault("capacity", "Não informada"),
+                    result.getOrDefault("inaugurationDate", "Não informada"),
+                    result.getOrDefault("pitchDimensions", "Não informadas")
+            );
+        }
+
+        if ("buscarPlanosSocio".equals(toolName)) {
+            if (!Boolean.TRUE.equals(result.get("found"))) {
+                return String.valueOf(result.getOrDefault("message", "Nenhum plano de sócio ativo encontrado."));
+            }
+            List<Map<String, Object>> plans = result.get("plans") instanceof List<?> list
+                    ? (List<Map<String, Object>>) list
+                    : List.of();
+            StringBuilder sb = new StringBuilder(String.format("Planos de sócio-torcedor ativos (%d):", plans.size()));
+            for (Map<String, Object> plan : plans) {
+                sb.append("\n• ").append(plan.getOrDefault("name", "Plano"))
+                        .append(" — R$ ").append(plan.getOrDefault("priceBrl", "0"))
+                        .append(" (").append(plan.getOrDefault("billingPeriod", "MENSAL")).append(")");
+            }
+            return sb.toString();
+        }
+
+        if ("buscarUltimasNoticias".equals(toolName)) {
+            if (!Boolean.TRUE.equals(result.get("found"))) {
+                return String.valueOf(result.getOrDefault("message", "Nenhuma notícia publicada encontrada."));
+            }
+            List<Map<String, Object>> articles = result.get("articles") instanceof List<?> list
+                    ? (List<Map<String, Object>>) list
+                    : List.of();
+            StringBuilder sb = new StringBuilder(String.format("Últimas notícias do Pelotas (%d):", articles.size()));
+            for (Map<String, Object> article : articles) {
+                sb.append("\n• ").append(article.getOrDefault("title", ""));
+                if (article.get("publishedAtBrt") != null) {
+                    sb.append(" (").append(article.get("publishedAtBrt")).append(")");
+                }
+            }
+            return sb.toString();
         }
 
         return "Consulta determinística concluída com dados oficiais do Esporte Clube Pelotas.";

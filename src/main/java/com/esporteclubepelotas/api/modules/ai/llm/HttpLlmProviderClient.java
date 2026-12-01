@@ -35,10 +35,18 @@ public class HttpLlmProviderClient implements LlmProviderClient {
 
     @Override
     public LlmResponse planAction(LlmRequest request) {
+        List<String> tools = request.getAvailableToolDescriptions() != null && !request.getAvailableToolDescriptions().isEmpty()
+                ? request.getAvailableToolDescriptions()
+                : (request.getAvailableTools() != null ? request.getAvailableTools() : List.of());
+
         String systemPrompt = request.getSystemInstructions() + "\n"
-                + "Responda estritamente em JSON no formato: "
-                + "{\"action\":\"TOOL\"|\"ANSWER\",\"toolName\":string|null,\"toolArguments\":object,\"answer\":string|null}. "
-                + "Tools disponíveis: " + String.join(", ", request.getAvailableTools());
+                + "Você deve responder ESTRITAMENTE um único objeto JSON válido (sem markdown), neste formato:\n"
+                + "{\"action\":\"TOOL\"|\"ANSWER\",\"toolName\":string|null,\"toolArguments\":object,\"answer\":string|null}\n"
+                + "Regras:\n"
+                + "- Use action=\"TOOL\" sempre que a pergunta envolver próximo jogo, lances, elenco, Estádio Boca do Lobo, planos de sócio, notícias recentes ou geração de rascunho.\n"
+                + "- Use action=\"ANSWER\" apenas para saudações ou dúvidas gerais/históricas sobre o Esporte Clube Pelotas (Lobão, fundado em 11/10/1908, Pelotas/RS).\n"
+                + "- Nunca invente campos extras em toolArguments.\n"
+                + "Tools disponíveis:\n- " + String.join("\n- ", tools);
         return invokeChatCompletions(systemPrompt, request.getUserPrompt(), true);
     }
 
@@ -59,7 +67,13 @@ public class HttpLlmProviderClient implements LlmProviderClient {
     }
 
     private LlmResponse invokeChatCompletions(String systemPrompt, String userMessage, boolean expectStructuredJson) {
-        if (properties.getApiKey() == null || properties.getApiKey().isBlank()) {
+        String baseUrl = properties.getApiUrl().replaceAll("/+$", "");
+        String apiKey = properties.getApiKey() != null ? properties.getApiKey().trim() : "";
+        boolean isLocalEndpoint = baseUrl.contains("localhost")
+                || baseUrl.contains("127.0.0.1")
+                || baseUrl.contains("host.docker.internal");
+
+        if (apiKey.isBlank() && !isLocalEndpoint) {
             throw new AiProviderUnavailableException("AI_API_KEY não configurada para o provedor HTTP.");
         }
 
@@ -68,7 +82,6 @@ public class HttpLlmProviderClient implements LlmProviderClient {
         factory.setConnectTimeout(Duration.ofMillis(timeout));
         factory.setReadTimeout(Duration.ofMillis(timeout));
 
-        String baseUrl = properties.getApiUrl().replaceAll("/+$", "");
         RestClient client = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
 
         Map<String, Object> payload = Map.of(
@@ -82,13 +95,13 @@ public class HttpLlmProviderClient implements LlmProviderClient {
 
         long startNs = System.nanoTime();
         try {
-            String rawBody = client.post()
+            RestClient.RequestBodySpec req = client.post()
                     .uri("/chat/completions")
-                    .header("Authorization", "Bearer " + properties.getApiKey().trim())
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(payload)
-                    .retrieve()
-                    .body(String.class);
+                    .contentType(MediaType.APPLICATION_JSON);
+            if (!apiKey.isBlank()) {
+                req = req.header("Authorization", "Bearer " + apiKey);
+            }
+            String rawBody = req.body(payload).retrieve().body(String.class);
 
             long elapsedMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
             return parseCompletionResponse(rawBody, elapsedMs, expectStructuredJson);

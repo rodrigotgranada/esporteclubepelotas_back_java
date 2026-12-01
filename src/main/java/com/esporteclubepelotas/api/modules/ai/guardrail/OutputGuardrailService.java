@@ -110,6 +110,26 @@ public class OutputGuardrailService {
                         toolResult.get("actionId")
                 );
             }
+            if ("buscarInfoEstadio".equals(toolName) && Boolean.TRUE.equals(toolResult.get("found"))) {
+                return String.format(
+                        "%s fica em %s (capacidade: %s).",
+                        toolResult.getOrDefault("title", "Estádio Boca do Lobo"),
+                        toolResult.getOrDefault("address", "Pelotas/RS"),
+                        toolResult.getOrDefault("capacity", "não informada")
+                );
+            }
+            if ("buscarPlanosSocio".equals(toolName) && Boolean.TRUE.equals(toolResult.get("found"))) {
+                return String.format(
+                        "O Esporte Clube Pelotas possui %s plano(s) de sócio ativo(s) disponíveis no portal.",
+                        toolResult.getOrDefault("count", 0)
+                );
+            }
+            if ("buscarUltimasNoticias".equals(toolName) && Boolean.TRUE.equals(toolResult.get("found"))) {
+                return String.format(
+                        "Foram encontradas %s notícia(s) recente(s) no portal oficial do Pelotas.",
+                        toolResult.getOrDefault("count", 0)
+                );
+            }
         }
         return "O Assistente do Lobão está temporariamente em modo de contingência. "
                 + "Consulte o calendário oficial de jogos e notícias diretamente no portal.";

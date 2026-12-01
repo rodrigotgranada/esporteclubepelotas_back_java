@@ -12,5 +12,9 @@ public interface AgentTool<A> {
         return false;
     }
 
+    default String descriptionForLlm() {
+        return name() + "()";
+    }
+
     Map<String, Object> execute(A arguments, ToolExecutionContext context);
 }

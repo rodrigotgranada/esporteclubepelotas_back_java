@@ -42,6 +42,14 @@ public class ToolRegistryAndValidator {
                 .toList();
     }
 
+    public List<String> listAvailableToolDescriptions(boolean adminPrivileges) {
+        return registry.values().stream()
+                .filter(tool -> adminPrivileges || !tool.requiresAdminPrivileges())
+                .sorted(java.util.Comparator.comparing(AgentTool::name))
+                .map(AgentTool::descriptionForLlm)
+                .toList();
+    }
+
     public Map<String, Object> validateAndExecute(
             String toolName,
             Map<String, Object> rawArguments,

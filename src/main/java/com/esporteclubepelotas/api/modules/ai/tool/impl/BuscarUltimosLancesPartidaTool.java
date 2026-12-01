@@ -44,6 +44,12 @@ public class BuscarUltimosLancesPartidaTool implements AgentTool<BuscarUltimosLa
     }
 
     @Override
+    public String descriptionForLlm() {
+        return "buscarUltimosLancesPartida({matchId?: UUID, limit?: 1..30}): "
+                + "Retorna placar e lances recentes do minuto a minuto da partida.";
+    }
+
+    @Override
     public Class<Args> argumentsType() {
         return Args.class;
     }
