@@ -40,6 +40,7 @@ public class CreateUserDto {
     private LocalDate birthDate;
     private String phone;
     private String role;
+    private List<String> roleIds;
     private String avatarUrl;
     private Boolean mustChangePassword;
 

@@ -1,6 +1,7 @@
 package com.esporteclubepelotas.api.modules.football.service;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
+import com.esporteclubepelotas.api.common.exception.ResourceNotFoundException;
 import com.esporteclubepelotas.api.modules.football.dto.AthleteDto;
 import com.esporteclubepelotas.api.modules.football.dto.AthleteSeasonDto;
 import com.esporteclubepelotas.api.modules.football.dto.GetAthletesResponseDto;
@@ -106,12 +107,16 @@ public class AthletesPublicService {
         if (!moduleService.isModuleActive("football")
                 && !moduleService.isModuleActive("youth")
                 && !moduleService.isModuleActive("female")) {
-            throw new BusinessException("Módulo de Futebol está temporariamente desativado.");
+            throw new ResourceNotFoundException("Atleta", "slug", slug);
         }
 
         String clean = slug.trim().toLowerCase();
         Athlete athlete = athleteRepository.findBySlugAndIsActiveTrue(clean)
                 .orElseThrow(() -> new BusinessException("Atleta não encontrado no elenco do Pelotas."));
+
+        if (!isScopeActive(athlete.getAthleteType(), athlete.getGender())) {
+            throw new ResourceNotFoundException("Atleta", "slug", slug);
+        }
 
         List<SquadMember> squadMembers = squadMemberRepository.findSeasonsByAthleteId(athlete.getId());
 

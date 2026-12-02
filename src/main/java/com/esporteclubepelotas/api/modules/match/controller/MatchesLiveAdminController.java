@@ -16,7 +16,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/matches/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'OWNER', 'EDITOR')")
+@PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES', 'EDITOR')")
 
 public class MatchesLiveAdminController {
 

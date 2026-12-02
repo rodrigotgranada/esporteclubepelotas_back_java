@@ -71,6 +71,8 @@ public class JwtTokenProvider {
                 .claim("name", userPrincipal.getName())
                 .claim("cpf", userPrincipal.getCpf())
                 .claim("role", userPrincipal.getRole())
+                .claim("roles", userPrincipal.getEffectiveRoles())
+                .claim("canAccessAdmin", userPrincipal.isCanAccessAdmin())
                 .claim("permissions", userPrincipal.getPermissions())
                 .issuedAt(now)
                 .expiration(expiryDate)

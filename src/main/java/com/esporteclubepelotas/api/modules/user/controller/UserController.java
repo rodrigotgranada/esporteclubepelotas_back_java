@@ -106,8 +106,8 @@ public class UserController {
             @RequestPart(value = "avatar", required = false) MultipartFile avatar,
             @CurrentUser UserPrincipal actor) {
         CreateUserDto dto = parseAndValidateJson(dataJson, CreateUserDto.class);
-        String actorRole = actor != null ? actor.getRole() : null;
-        return ResponseEntity.status(HttpStatus.CREATED).body(userAdminService.adminCreate(dto, file != null ? file : avatar, actorRole));
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        return ResponseEntity.status(HttpStatus.CREATED).body(userAdminService.adminCreate(dto, file != null ? file : avatar, actorRoles));
     }
 
     @PatchMapping("/admin/{id}")
@@ -118,7 +118,8 @@ public class UserController {
             @PathVariable String id,
             @Valid @RequestBody AdminUpdateUserDto dto,
             @CurrentUser UserPrincipal actor) {
-        return ResponseEntity.ok(userAdminService.adminUpdate(id, dto, actor.getRole()));
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        return ResponseEntity.ok(userAdminService.adminUpdate(id, dto, actorRoles));
     }
 
     @PostMapping(value = "/admin/{id}/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -149,14 +150,19 @@ public class UserController {
 
     @PatchMapping({"/admin/{id}/role", "/{id}/role"})
     @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
-    @AuditLog(module = "users", action = "CHANGE_ROLE", description = "Alteração de perfil/role de usuário")
-    @Operation(summary = "Alteração de cargo/role de um usuário")
+    @AuditLog(module = "users", action = "CHANGE_ROLE", description = "Alteração de perfil/roles de usuário")
+    @Operation(summary = "Alteração de cargos/roles de um usuário")
     public ResponseEntity<UserSummaryDto> updateRole(
             @PathVariable String id,
-            @RequestBody Map<String, String> payload,
+            @RequestBody com.esporteclubepelotas.api.modules.user.dto.UpdateUserRoleDto payload,
             @CurrentUser UserPrincipal actor) {
-        String role = payload.get("role");
-        return ResponseEntity.ok(userAdminService.updateUserRole(id, role, actor.getRole()));
+        java.util.List<String> requested = (payload.getRoleIds() != null && !payload.getRoleIds().isEmpty())
+                ? payload.getRoleIds()
+                : (payload.getRole() != null && !payload.getRole().isBlank()
+                        ? java.util.List.of(payload.getRole())
+                        : java.util.List.of());
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        return ResponseEntity.ok(userAdminService.updateUserRoles(id, requested, actorRoles));
     }
 
     @PatchMapping({"/admin/{id}/status", "/{id}/status"})

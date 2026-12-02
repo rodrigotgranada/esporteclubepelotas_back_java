@@ -8,7 +8,7 @@ import com.esporteclubepelotas.api.modules.news.entity.*;
 import com.esporteclubepelotas.api.modules.news.helper.*;
 import com.esporteclubepelotas.api.modules.news.repository.NewsArticleRepository;
 import com.esporteclubepelotas.api.modules.news.repository.NewsCategoryRepository;
-import com.esporteclubepelotas.api.modules.news.workflow.NewsPublishWorkflowOutbox;
+import com.esporteclubepelotas.api.modules.newsletter.service.NewsletterService;
 import com.esporteclubepelotas.api.modules.user.entity.User;
 import com.esporteclubepelotas.api.modules.user.repository.UserRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -37,7 +37,7 @@ public class NewsAdminService {
     private final UserRepository userRepository;
     private final StorageService storageService;
     private final PortalWebSocketHandler webSocketHandler;
-    private final NewsPublishWorkflowOutbox newsPublishWorkflowOutbox;
+    private final NewsletterService newsletterService;
     private final TransactionTemplate transactionTemplate;
 
     @Transactional(readOnly = true)
@@ -86,7 +86,8 @@ public class NewsAdminService {
                 predicates.add(cb.or(
                         cb.like(cb.lower(cb.coalesce(root.get("title"), "")), pattern),
                         cb.like(cb.lower(cb.coalesce(root.get("subtitle"), "")), pattern),
-                        cb.like(cb.lower(cb.coalesce(root.get("summary"), "")), pattern)));
+                        cb.like(cb.lower(cb.coalesce(root.get("summary"), "")), pattern)
+                ));
             }
 
             return cb.and(predicates.toArray(new Predicate[0]));
@@ -95,7 +96,8 @@ public class NewsAdminService {
         Sort sort = Sort.by(
                 Sort.Order.desc("isPinned"),
                 Sort.Order.desc("updatedAt"),
-                Sort.Order.desc("createdAt"));
+                Sort.Order.desc("createdAt")
+        );
 
         Page<NewsArticle> paged = articleRepository.findAll(spec, PageRequest.of(page - 1, limit, sort));
         List<NewsArticleDto> dtos = paged.getContent().stream()
@@ -119,7 +121,7 @@ public class NewsAdminService {
     }
 
     @Transactional
-    @CacheEvict(value = { "news_featured", "news_categories" }, allEntries = true)
+    @CacheEvict(value = {"news_featured", "news_categories"}, allEntries = true)
     public NewsArticleDto create(CreateNewsDto dto, String authorId) {
         if (authorId == null || authorId.isBlank()) {
             throw new BusinessException("Autor não identificado.");
@@ -144,8 +146,7 @@ public class NewsAdminService {
                 .map(t -> t.trim().startsWith("#") ? t.trim() : "#" + t.trim())
                 .toList();
 
-        Map<String, Object> content = NewsContentProcessorHelper.processContentBase64Images(dto.getContent(),
-                storageService);
+        Map<String, Object> content = NewsContentProcessorHelper.processContentBase64Images(dto.getContent(), storageService);
 
         NewsFeaturedSlot slot = dto.getFeaturedSlot() != null ? dto.getFeaturedSlot() : NewsFeaturedSlot.NONE;
         boolean isFeatured = Boolean.TRUE.equals(dto.getIsFeatured());
@@ -186,16 +187,10 @@ public class NewsAdminService {
                 .photographerName(dto.getPhotographerName() != null ? dto.getPhotographerName().trim() : null)
                 .author(author)
                 .publishedAt(publishedAt)
-                .gallery(dto.getGallery() != null
-                        ? new ArrayList<>(dto.getGallery().stream()
-                                .filter(u -> u != null && !u.isBlank() && !u.startsWith("blob:")).toList())
-                        : new ArrayList<>())
+                .gallery(dto.getGallery() != null ? new ArrayList<>(dto.getGallery().stream().filter(u -> u != null && !u.isBlank() && !u.startsWith("blob:")).toList()) : new ArrayList<>())
                 .youtubeVideoUrl(dto.getYoutubeVideoUrl() != null ? dto.getYoutubeVideoUrl().trim() : null)
                 .viewsCount(0L)
-                .allowReactions(!Boolean.FALSE.equals(dto.getAllowReactions()))
-                .allowComments(!Boolean.FALSE.equals(dto.getAllowComments()))
                 .sendNewsletter(Boolean.TRUE.equals(dto.getSendNewsletter()))
-                .reactions(new NewsReactionsCounter())
                 .isActive(true)
                 .build();
 
@@ -203,13 +198,13 @@ public class NewsAdminService {
         NewsArticle saved = articleRepository.save(article);
         webSocketHandler.broadcastAfterCommit("news", "CREATED", saved.getId().toString(), saved.isYouth());
         if (shouldDispatch) {
-            newsPublishWorkflowOutbox.enqueueArticlePublication(saved);
+            newsletterService.dispatchArticleAfterCommit(saved);
         }
         return NewsMapperHelper.mapArticle(saved);
     }
 
     @Transactional
-    @CacheEvict(value = { "news_featured", "news_categories" }, allEntries = true)
+    @CacheEvict(value = {"news_featured", "news_categories"}, allEntries = true)
     public NewsArticleDto update(UUID id, UpdateNewsDto dto, String userId) {
         NewsArticle article = articleRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("Matéria não encontrada."));
@@ -277,32 +272,23 @@ public class NewsAdminService {
             article.setPhotographerName(dto.getPhotographerName().trim());
         }
         if (dto.getGallery() != null) {
-            article.setGallery(new ArrayList<>(dto.getGallery().stream()
-                    .filter(u -> u != null && !u.isBlank() && !u.startsWith("blob:")).toList()));
+            article.setGallery(new ArrayList<>(dto.getGallery().stream().filter(u -> u != null && !u.isBlank() && !u.startsWith("blob:")).toList()));
         }
         if (dto.getYoutubeVideoUrl() != null) {
             article.setYoutubeVideoUrl(dto.getYoutubeVideoUrl().trim());
-        }
-        if (dto.getAllowReactions() != null) {
-            article.setAllowReactions(dto.getAllowReactions());
-        }
-        if (dto.getAllowComments() != null) {
-            article.setAllowComments(dto.getAllowComments());
         }
         if (dto.getSendNewsletter() != null) {
             article.setSendNewsletter(dto.getSendNewsletter());
         }
 
         if (dto.getSlug() != null && !dto.getSlug().trim().equalsIgnoreCase(article.getSlug())) {
-            String newSlug = NewsSlugHelper.generateUniqueArticleSlug(dto.getSlug(), articleRepository,
-                    article.getId());
+            String newSlug = NewsSlugHelper.generateUniqueArticleSlug(dto.getSlug(), articleRepository, article.getId());
             if (!article.getPreviousSlugs().contains(article.getSlug())) {
                 article.getPreviousSlugs().add(article.getSlug());
             }
             article.setSlug(newSlug);
         } else if (article.getStatus() == NewsStatus.DRAFT && dto.getTitle() != null && dto.getSlug() == null) {
-            String regenerated = NewsSlugHelper.generateUniqueArticleSlug(dto.getTitle(), articleRepository,
-                    article.getId());
+            String regenerated = NewsSlugHelper.generateUniqueArticleSlug(dto.getTitle(), articleRepository, article.getId());
             article.setSlug(regenerated);
         }
 
@@ -332,7 +318,7 @@ public class NewsAdminService {
         NewsArticle saved = articleRepository.save(article);
         webSocketHandler.broadcastAfterCommit("news", "UPDATED", saved.getId().toString(), saved.isYouth());
         if (shouldDispatch) {
-            newsPublishWorkflowOutbox.enqueueArticlePublication(saved);
+            newsletterService.dispatchArticleAfterCommit(saved);
         }
         return NewsMapperHelper.mapArticle(saved);
     }
@@ -352,7 +338,7 @@ public class NewsAdminService {
     }
 
     @Transactional
-    @CacheEvict(value = { "news_featured", "news_categories" }, allEntries = true)
+    @CacheEvict(value = {"news_featured", "news_categories"}, allEntries = true)
     public void softDelete(UUID id) {
         NewsArticle article = articleRepository.findById(id)
                 .orElseThrow(() -> new BusinessException("Matéria não encontrada."));
@@ -371,7 +357,7 @@ public class NewsAdminService {
         return Map.of("urls", urls);
     }
 
-    @CacheEvict(value = { "news_featured", "news_categories" }, allEntries = true)
+    @CacheEvict(value = {"news_featured", "news_categories"}, allEntries = true)
     public Map<String, String> uploadCover(UUID id, MultipartFile file) {
         if (!articleRepository.existsById(id)) {
             throw new BusinessException("Matéria não encontrada.");
@@ -387,7 +373,7 @@ public class NewsAdminService {
         return Map.of("url", url);
     }
 
-    @CacheEvict(value = { "news_featured", "news_categories" }, allEntries = true)
+    @CacheEvict(value = {"news_featured", "news_categories"}, allEntries = true)
     public Map<String, List<String>> uploadGallery(UUID id, List<MultipartFile> files) {
         if (!articleRepository.existsById(id)) {
             throw new BusinessException("Matéria não encontrada.");
@@ -411,7 +397,7 @@ public class NewsAdminService {
     }
 
     @Transactional
-    @CacheEvict(value = { "news_featured", "news_categories" }, allEntries = true)
+    @CacheEvict(value = {"news_featured", "news_categories"}, allEntries = true)
     public NewsArticleDto duplicate(UUID id, String userId) {
         NewsArticle original = articleRepository.findById(id)
                 .filter(NewsArticle::isActive)
@@ -454,9 +440,6 @@ public class NewsAdminService {
                 .gallery(original.getGallery() != null ? new ArrayList<>(original.getGallery()) : new ArrayList<>())
                 .youtubeVideoUrl(original.getYoutubeVideoUrl())
                 .viewsCount(0L)
-                .allowReactions(original.isAllowReactions())
-                .allowComments(original.isAllowComments())
-                .reactions(new NewsReactionsCounter())
                 .isActive(true)
                 .build();
 
@@ -466,13 +449,13 @@ public class NewsAdminService {
     }
 
     @Transactional
-    @CacheEvict(value = { "news_featured", "news_categories" }, allEntries = true)
+    @CacheEvict(value = {"news_featured", "news_categories"}, allEntries = true)
     public NewsArticleDto publishNow(UUID id) {
         NewsArticle article = NewsScheduledHelper.markPublishedNow(articleRepository, id);
         boolean shouldDispatch = triggerNewsletterIfEligible(article);
         NewsArticle saved = articleRepository.save(article);
         if (shouldDispatch) {
-            newsPublishWorkflowOutbox.enqueueArticlePublication(saved);
+            newsletterService.dispatchArticleAfterCommit(saved);
         }
         NewsArticleDto dto = NewsMapperHelper.mapArticle(saved);
         webSocketHandler.broadcastAfterCommit("news", "PUBLISHED", id.toString(), dto.isYouth());

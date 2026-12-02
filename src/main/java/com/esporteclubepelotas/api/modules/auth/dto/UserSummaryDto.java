@@ -39,6 +39,10 @@ public class UserSummaryDto {
     private String phone;
     private String avatarUrl;
     private RoleSummaryDto role;
+    private List<RoleSummaryDto> roles;
+    private List<String> permissions;
+    @JsonProperty("canAccessAdmin")
+    private boolean canAccessAdmin;
     private UserStatus status;
     private boolean mustChangePassword;
     private boolean isActive;
@@ -72,23 +76,41 @@ public class UserSummaryDto {
         }
         private String name;
         private String label;
+        @JsonProperty("canAccessAdmin")
+        private boolean canAccessAdmin;
         private List<String> permissions;
     }
 
     public static UserSummaryDto fromEntity(User user) {
         if (user == null) return null;
 
-        RoleSummaryDto roleDto = null;
+        java.util.List<com.esporteclubepelotas.api.modules.role.entity.Role> effectiveRoles = user.getEffectiveRoles();
+        java.util.List<RoleSummaryDto> roleDtos = effectiveRoles.stream()
+                .map(r -> RoleSummaryDto.builder()
+                        .id(r.getId())
+                        .name(r.getName())
+                        .label(r.getLabel())
+                        .canAccessAdmin(r.isCanAccessAdmin())
+                        .permissions(r.getPermissions() != null
+                                ? new java.util.ArrayList<>(r.getPermissions())
+                                : java.util.List.of())
+                        .build())
+                .toList();
+
+        RoleSummaryDto primaryRoleDto = roleDtos.isEmpty() ? null : roleDtos.get(0);
         if (user.getRole() != null) {
-            roleDto = RoleSummaryDto.builder()
-                    .id(user.getRole().getId())
-                    .name(user.getRole().getName())
-                    .label(user.getRole().getLabel())
-                    .permissions(user.getRole().getPermissions() != null
-                            ? new java.util.ArrayList<>(user.getRole().getPermissions())
-                            : java.util.List.of())
-                    .build();
+            primaryRoleDto = roleDtos.stream()
+                    .filter(r -> user.getRole().getName().equalsIgnoreCase(r.getName()))
+                    .findFirst()
+                    .orElse(primaryRoleDto);
         }
+
+        java.util.List<String> mergedPermissions = roleDtos.stream()
+                .flatMap(r -> r.getPermissions() != null ? r.getPermissions().stream() : java.util.stream.Stream.empty())
+                .distinct()
+                .toList();
+
+        boolean canAccessAdmin = roleDtos.stream().anyMatch(RoleSummaryDto::isCanAccessAdmin);
 
         return UserSummaryDto.builder()
                 .id(user.getId())
@@ -100,7 +122,10 @@ public class UserSummaryDto {
                 .birthDate(user.getBirthDate())
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
-                .role(roleDto)
+                .role(primaryRoleDto)
+                .roles(roleDtos)
+                .permissions(mergedPermissions)
+                .canAccessAdmin(canAccessAdmin)
                 .status(user.getStatus())
                 .mustChangePassword(user.isMustChangePassword())
                 .isActive(user.isActive())

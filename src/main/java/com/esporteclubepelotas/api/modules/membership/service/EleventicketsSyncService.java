@@ -142,16 +142,16 @@ public class EleventicketsSyncService {
                         if (user.getSocioSince() == null) {
                             user.setSocioSince(LocalDate.now());
                         }
-                        if (user.getRole() != null && "USER".equals(user.getRole().getName()) && socioRole != null) {
-                            user.setRole(socioRole);
+                        if (user.getEffectiveRoleNames().contains("USER") && socioRole != null) {
+                            user.replaceMembershipRole(userRole, socioRole);
                             user.setTokenVersion(user.getTokenVersion() + 1);
                             authTokenStateService.evictUserTokenState(user.getId());
                         }
                         summary.setUsersActivated(summary.getUsersActivated() + 1);
                     } else {
                         user.setSocio(false);
-                        if (user.getRole() != null && "SOCIO".equals(user.getRole().getName()) && userRole != null) {
-                            user.setRole(userRole);
+                        if (user.getEffectiveRoleNames().contains("SOCIO") && userRole != null) {
+                            user.replaceMembershipRole(socioRole, userRole);
                             user.setTokenVersion(user.getTokenVersion() + 1);
                             authTokenStateService.evictUserTokenState(user.getId());
                         }
@@ -261,14 +261,14 @@ public class EleventicketsSyncService {
             if (user.getSocioSince() == null) {
                 user.setSocioSince(LocalDate.now());
             }
-            if (user.getRole() != null && "USER".equals(user.getRole().getName()) && socioRole != null) {
-                user.setRole(socioRole);
+            if (user.getEffectiveRoleNames().contains("USER") && socioRole != null) {
+                user.replaceMembershipRole(userRole, socioRole);
                 user.setTokenVersion(user.getTokenVersion() + 1);
                 authTokenStateService.evictUserTokenState(user.getId());
             }
         } else {
-            if (user.getRole() != null && "SOCIO".equals(user.getRole().getName()) && userRole != null) {
-                user.setRole(userRole);
+            if (user.getEffectiveRoleNames().contains("SOCIO") && userRole != null) {
+                user.replaceMembershipRole(socioRole, userRole);
                 user.setTokenVersion(user.getTokenVersion() + 1);
                 authTokenStateService.evictUserTokenState(user.getId());
             }

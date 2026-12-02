@@ -64,14 +64,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String cpf = claims.get("cpf", String.class);
                 String role = claims.get("role", String.class);
                 @SuppressWarnings("unchecked")
+                List<String> rawRoles = (List<String>) claims.get("roles");
+                List<String> roles = (rawRoles != null && !rawRoles.isEmpty())
+                        ? rawRoles
+                        : (role != null && !role.isBlank() ? List.of(role) : List.of("USER"));
+                @SuppressWarnings("unchecked")
                 List<String> permissions = (List<String>) claims.get("permissions");
+                Boolean canAccessAdminClaim = claims.get("canAccessAdmin", Boolean.class);
 
                 UserPrincipal principal = UserPrincipal.builder()
                         .id(userId)
                         .email(email)
                         .name(name)
                         .cpf(cpf)
-                        .role(role)
+                        .role(role != null ? role : roles.get(0))
+                        .roles(roles)
+                        .canAccessAdmin(Boolean.TRUE.equals(canAccessAdminClaim))
                         .permissions(permissions)
                         .tokenVersion(tokenVersion)
                         .active(true)

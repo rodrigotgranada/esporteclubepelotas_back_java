@@ -27,7 +27,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/idols/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('OWNER') or hasRole('ADMIN') or hasRole('EDITOR')")
+@PreAuthorize("@rbac.canWrite(authentication, 'idols', 'EDITOR', 'IDOLS')")
 @Tag(name = "Ídolos (Gestão Administrativa)", description = "CRUD de Ídolos, Fotos e Galerias Históricas")
 
 public class IdolAdminController {

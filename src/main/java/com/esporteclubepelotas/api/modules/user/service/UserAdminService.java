@@ -38,8 +38,11 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -100,7 +103,12 @@ public class UserAdminService {
                 predicates.add(cb.equal(root.get("status"), targetStatus));
             }
             if (targetRole != null) {
-                predicates.add(cb.equal(root.get("role").get("name"), targetRole));
+                var rolesJoin = root.join("roles", jakarta.persistence.criteria.JoinType.LEFT);
+                predicates.add(cb.or(
+                        cb.equal(root.get("role").get("name"), targetRole),
+                        cb.equal(rolesJoin.get("name"), targetRole)
+                ));
+                q.distinct(true);
             }
             if (targetSearch != null) {
                 String pattern = "%" + targetSearch + "%";
@@ -148,6 +156,11 @@ public class UserAdminService {
 
     @Transactional
     public UserSummaryDto adminCreate(CreateUserDto dto, MultipartFile avatar, String actorRole) {
+        return adminCreate(dto, avatar, actorRole != null ? List.of(actorRole) : List.of());
+    }
+
+    @Transactional
+    public UserSummaryDto adminCreate(CreateUserDto dto, MultipartFile avatar, Collection<String> actorRoles) {
         String cleanEmail = dto.getEmail().trim().toLowerCase();
         String cleanCpf = dto.getCpf().replaceAll("[^0-9]", "");
 
@@ -158,15 +171,11 @@ public class UserAdminService {
             throw new BusinessException("CPF já está em uso por outro usuário.");
         }
 
-        String targetRoleName = (dto.getRole() != null && !dto.getRole().isBlank())
-                ? UserHierarchyHelper.normalizeRoleName(dto.getRole())
-                : "USER";
+        List<Role> targetRoles = resolveRequestedRoles(dto.getRoleIds(), dto.getRole(), true);
+        List<String> targetRoleNames = targetRoles.stream().map(Role::getName).toList();
 
         // Garante que um ADMIN não consiga criar usuários com cargo igual ou superior ao seu (ex: OWNER/ADMIN)
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRoleName, "promote");
-
-        Role role = roleRepository.findByName(targetRoleName)
-                .orElseThrow(() -> new ResourceNotFoundException("Cargo", "name", targetRoleName));
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, targetRoleNames, "promote");
 
         // Fase 1: Upload prévio verificado ANTES de inserir o registro no banco
         String resolvedAvatarUrl = MediaUploadSanitizer.sanitizeNullableUrl(dto.getAvatarUrl());
@@ -189,7 +198,6 @@ public class UserAdminService {
                 .birthDate(dto.getBirthDate())
                 .phone(dto.getPhone())
                 .avatarUrl(resolvedAvatarUrl)
-                .role(role)
                 .status(UserStatus.ACTIVE)
                 .isActive(true)
                 .emailVerified(true)
@@ -198,6 +206,7 @@ public class UserAdminService {
                 .addresses(dto.getAddresses())
                 .preferences(dto.getPreferences())
                 .build();
+        user.assignRoles(targetRoles);
 
         User savedUser = userRepository.save(user);
         webSocketHandler.broadcastAfterCommit("users", "CREATED", savedUser.getId(), null);
@@ -206,21 +215,22 @@ public class UserAdminService {
 
     @Transactional
     public UserSummaryDto adminUpdate(String id, AdminUpdateUserDto dto, String actorRole) {
+        return adminUpdate(id, dto, actorRole != null ? List.of(actorRole) : List.of());
+    }
+
+    @Transactional
+    public UserSummaryDto adminUpdate(String id, AdminUpdateUserDto dto, Collection<String> actorRoles) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", id));
 
-        String targetRoleName = user.getRole() != null ? user.getRole().getName() : "USER";
+        List<String> existingRoleNames = user.getEffectiveRoleNames();
         boolean isBlocking = (dto.getStatus() == UserStatus.BLOCKED || dto.getStatus() == UserStatus.INACTIVE);
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRoleName, isBlocking ? "delete" : "edit");
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, existingRoleNames, isBlocking ? "delete" : "edit");
 
-        if (dto.getRole() != null && !dto.getRole().isBlank()) {
-            String newRoleName = UserHierarchyHelper.normalizeRoleName(dto.getRole());
-            if (!newRoleName.equalsIgnoreCase(targetRoleName)) {
-                UserHierarchyHelper.checkHierarchy(actorRole, newRoleName, "promote");
-                Role newRole = roleRepository.findByName(newRoleName)
-                        .orElseThrow(() -> new ResourceNotFoundException("Cargo", "name", newRoleName));
-                user.setRole(newRole);
-            }
+        if ((dto.getRoleIds() != null && !dto.getRoleIds().isEmpty())
+                || (dto.getRole() != null && !dto.getRole().isBlank())) {
+            List<Role> requestedRoles = resolveRequestedRoles(dto.getRoleIds(), dto.getRole(), false);
+            applyRoleUpdateWithHierarchyCheck(user, requestedRoles, actorRoles);
         }
 
         if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
@@ -286,8 +296,11 @@ public class UserAdminService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", id));
 
-        String targetRole = user.getRole() != null ? user.getRole().getName() : "USER";
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRole, "edit");
+        UserHierarchyHelper.checkHierarchyForRoles(
+                actorRole != null ? List.of(actorRole) : List.of(),
+                user.getEffectiveRoleNames(),
+                "edit"
+        );
 
         String avatarUrl = MediaUploadSanitizer.uploadAndVerify(
                 file,
@@ -313,8 +326,11 @@ public class UserAdminService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", id));
 
-        String targetRole = user.getRole() != null ? user.getRole().getName() : "USER";
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRole, "edit");
+        UserHierarchyHelper.checkHierarchyForRoles(
+                actorRole != null ? List.of(actorRole) : List.of(),
+                user.getEffectiveRoleNames(),
+                "edit"
+        );
 
         user.setAvatarUrl(null);
         User saved = userRepository.save(user);
@@ -324,24 +340,78 @@ public class UserAdminService {
 
     @Transactional
     public UserSummaryDto updateUserRole(String userId, String roleName, String actorRole) {
+        return updateUserRoles(
+                userId,
+                roleName != null && !roleName.isBlank() ? List.of(roleName) : List.of(),
+                actorRole != null ? List.of(actorRole) : List.of()
+        );
+    }
+
+    @Transactional
+    public UserSummaryDto updateUserRoles(String userId, List<String> roleIdentifiers, Collection<String> actorRoles) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
-        String targetRole = user.getRole() != null ? user.getRole().getName() : "USER";
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRole, "edit");
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "edit");
 
-        String normalizedNewRole = UserHierarchyHelper.normalizeRoleName(roleName);
-        UserHierarchyHelper.checkHierarchy(actorRole, normalizedNewRole, "promote");
+        List<Role> resolvedRoles = resolveRequestedRoles(roleIdentifiers, null, false);
+        applyRoleUpdateWithHierarchyCheck(user, resolvedRoles, actorRoles);
 
-        Role role = roleRepository.findByName(normalizedNewRole)
-                .orElseThrow(() -> new ResourceNotFoundException("Cargo", "name", normalizedNewRole));
-
-        user.setRole(role);
         user.setTokenVersion(user.getTokenVersion() + 1);
         User saved = userRepository.save(user);
         authTokenStateService.evictUserTokenState(userId);
         webSocketHandler.broadcastAfterCommit("users", "UPDATED", saved.getId(), null);
         return UserSummaryDto.fromEntity(saved);
+    }
+
+    private List<Role> resolveRequestedRoles(List<String> roleIds, String singleRole, boolean fallbackToUser) {
+        List<String> rawInputs = new ArrayList<>();
+        if (roleIds != null && !roleIds.isEmpty()) {
+            rawInputs.addAll(roleIds);
+        } else if (singleRole != null && !singleRole.isBlank()) {
+            rawInputs.add(singleRole);
+        } else if (fallbackToUser) {
+            rawInputs.add("USER");
+        } else {
+            throw new BusinessException("Selecione ao menos um cargo (role) para o usuário.");
+        }
+
+        Set<Role> resolved = new LinkedHashSet<>();
+        for (String raw : rawInputs) {
+            if (raw == null || raw.isBlank()) continue;
+            String trimmed = raw.trim();
+            Role found = roleRepository.findById(trimmed)
+                    .or(() -> roleRepository.findByName(UserHierarchyHelper.normalizeRoleName(trimmed)))
+                    .orElseThrow(() -> new ResourceNotFoundException("Cargo", "id/name", trimmed));
+            resolved.add(found);
+        }
+
+        if (resolved.isEmpty()) {
+            throw new BusinessException("Selecione ao menos um cargo (role) válido para o usuário.");
+        }
+        return new ArrayList<>(resolved);
+    }
+
+    private void applyRoleUpdateWithHierarchyCheck(User user, List<Role> nextRoles, Collection<String> actorRoles) {
+        Set<String> existingSet = user.getEffectiveRoles().stream()
+                .map(r -> UserHierarchyHelper.normalizeRoleName(r.getName()))
+                .collect(java.util.stream.Collectors.toSet());
+        Set<String> nextSet = nextRoles.stream()
+                .map(r -> UserHierarchyHelper.normalizeRoleName(r.getName()))
+                .collect(java.util.stream.Collectors.toSet());
+
+        if (!existingSet.equals(nextSet)) {
+            List<String> added = nextSet.stream().filter(n -> !existingSet.contains(n)).toList();
+            List<String> removed = existingSet.stream().filter(n -> !nextSet.contains(n)).toList();
+            if (!added.isEmpty()) {
+                UserHierarchyHelper.checkHierarchyForRoles(actorRoles, added, "promote");
+            }
+            if (!removed.isEmpty()) {
+                UserHierarchyHelper.checkHierarchyForRoles(actorRoles, removed, "edit");
+            }
+            user.assignRoles(nextRoles);
+            user.setTokenVersion(user.getTokenVersion() + 1);
+        }
     }
 
     @Transactional
@@ -351,9 +421,12 @@ public class UserAdminService {
 
         try {
             UserStatus status = UserStatus.valueOf(statusStr.toUpperCase());
-            String targetRole = user.getRole() != null ? user.getRole().getName() : "USER";
             boolean isBlocking = (status == UserStatus.BLOCKED || status == UserStatus.INACTIVE);
-            UserHierarchyHelper.checkHierarchy(actorRole, targetRole, isBlocking ? "delete" : "edit");
+            UserHierarchyHelper.checkHierarchyForRoles(
+                    actorRole != null ? List.of(actorRole) : List.of(),
+                    user.getEffectiveRoleNames(),
+                    isBlocking ? "delete" : "edit"
+            );
 
             user.setStatus(status);
             user.setActive(status != UserStatus.INACTIVE);
@@ -377,8 +450,11 @@ public class UserAdminService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
-        String targetRole = user.getRole() != null ? user.getRole().getName() : "USER";
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRole, "delete");
+        UserHierarchyHelper.checkHierarchyForRoles(
+                actorRole != null ? List.of(actorRole) : List.of(),
+                user.getEffectiveRoleNames(),
+                "delete"
+        );
 
         user.setActive(false);
         user.setStatus(UserStatus.INACTIVE);
@@ -393,8 +469,11 @@ public class UserAdminService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
-        String targetRole = user.getRole() != null ? user.getRole().getName() : "USER";
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRole, "edit");
+        UserHierarchyHelper.checkHierarchyForRoles(
+                actorRole != null ? List.of(actorRole) : List.of(),
+                user.getEffectiveRoleNames(),
+                "edit"
+        );
 
         if (user.getStatus() == UserStatus.ACTIVE && user.isEmailVerified()) {
             throw new BusinessException("Usuário já está com e-mail verificado e ativo.");
@@ -414,8 +493,11 @@ public class UserAdminService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
-        String targetRole = user.getRole() != null ? user.getRole().getName() : "USER";
-        UserHierarchyHelper.checkHierarchy(actorRole, targetRole, "edit");
+        UserHierarchyHelper.checkHierarchyForRoles(
+                actorRole != null ? List.of(actorRole) : List.of(),
+                user.getEffectiveRoleNames(),
+                "edit"
+        );
 
         String token = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
         user.setResetPasswordToken(token);

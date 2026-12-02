@@ -30,23 +30,11 @@ public class SettingUpdateDto {
     private List<YouthPillarItem> youthPillars;
     private YouthTryoutsConfig youthTryouts;
 
-    // Loja Oficial Alcateia
-    private String storeName;
-    private String storeDescription;
-    private String storeFacadeUrl;
+    // Loja Oficial (E-commerce Externo)
+    @Size(max = 500, message = "O link da loja deve ter no máximo 500 caracteres.")
     private String storeExternalUrl;
     private Boolean storeIsOnlineActive;
-    private String storeInstagramUrl;
-    private String storeInstagramDescription;
-    private String storeWhatsappNumber;
-    private String storeWhatsappDescription;
-    private String storeWhatsappMessage;
-    private String storeOpeningHours;
-    private String storeAddress;
-    private Boolean storeHasMemberDiscount;
-    private String storeMemberDiscountText;
     private Boolean newsletterIsActive;
-    private Boolean aiAssistantEnabled;
     private Boolean developerCreditEnabled;
 
     @Size(max = 120, message = "O nome de exibição do desenvolvedor deve ter no máximo 120 caracteres.")

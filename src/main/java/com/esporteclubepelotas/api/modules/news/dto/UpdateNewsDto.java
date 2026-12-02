@@ -87,12 +87,6 @@ public class UpdateNewsDto {
     @Schema(description = "URL de vídeo incorporado do YouTube")
     private String youtubeVideoUrl;
 
-    @Schema(description = "Permitir reações dos torcedores")
-    private Boolean allowReactions;
-
-    @Schema(description = "Permitir comentários dos torcedores")
-    private Boolean allowComments;
-
     @Schema(description = "Enviar matéria via Newsletter para os inscritos ao publicar")
     private Boolean sendNewsletter;
 }

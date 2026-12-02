@@ -70,10 +70,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 allowed = rateLimiterService.tryAcquire("refresh:" + clientIp, 20, ONE_MINUTE_MS);
             } else if (path.endsWith("/auth/register") || path.endsWith("/users/register")) {
                 allowed = rateLimiterService.tryAcquire("register:" + clientIp, 5, ONE_MINUTE_MS);
-            } else if (path.contains("/news/") && path.endsWith("/comments")) {
-                allowed = rateLimiterService.tryAcquire("comment:" + clientIp, 5, ONE_MINUTE_MS);
-            } else if (path.contains("/news/comments/") && path.endsWith("/report")) {
-                allowed = rateLimiterService.tryAcquire("comment-report:" + clientIp, 5, ONE_MINUTE_MS);
             } else if (path.endsWith("/newsletter/subscribe")) {
                 allowed = rateLimiterService.tryAcquire("newsletter:" + clientIp, 5, ONE_MINUTE_MS);
             } else if (path.endsWith("/newsletter/unsubscribe")) {
@@ -84,8 +80,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 allowed = rateLimiterService.tryAcquire("poll-vote:" + clientIp, 15, ONE_MINUTE_MS);
             } else if (path.contains("/sponsors/") && path.endsWith("/click")) {
                 allowed = rateLimiterService.tryAcquire("sponsor-click:" + clientIp, 30, ONE_MINUTE_MS);
-            } else if (path.endsWith("/ai/assistant/chat")) {
-                allowed = rateLimiterService.tryAcquire("ai-chat:" + clientIp, 15, ONE_MINUTE_MS);
             }
         } else if ("GET".equalsIgnoreCase(method) && path.endsWith("/users/check-availability")) {
             allowed = rateLimiterService.tryAcquire("check-avail:" + clientIp, 20, ONE_MINUTE_MS);

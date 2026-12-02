@@ -1,9 +1,11 @@
 package com.esporteclubepelotas.api.modules.role.entity;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
@@ -17,6 +19,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "roles")
 @Data
+@EqualsAndHashCode(of = "id")
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
@@ -45,6 +48,11 @@ public class Role {
     @Column(nullable = false)
     @Builder.Default
     private boolean isImmutable = false;
+
+    @Column(name = "can_access_admin", nullable = false)
+    @JsonProperty("canAccessAdmin")
+    @Builder.Default
+    private boolean canAccessAdmin = false;
 
     @CreationTimestamp
     @Column(updatable = false)

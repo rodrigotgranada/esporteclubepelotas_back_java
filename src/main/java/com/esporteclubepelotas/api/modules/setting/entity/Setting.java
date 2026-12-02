@@ -97,19 +97,8 @@ public class Setting {
     private YouthTryoutsConfig youthTryouts = new YouthTryoutsConfig();
 
     // ==========================================
-    // LOJA OFICIAL ALCATEIA
+    // LOJA OFICIAL (E-COMMERCE EXTERNO)
     // ==========================================
-    @Builder.Default
-    @Column(name = "store_name", length = 150)
-    private String storeName = "Alcateia";
-
-    @Builder.Default
-    @Column(name = "store_description", columnDefinition = "TEXT")
-    private String storeDescription = "Vista o manto áureo-cerúleo e apoie o Esporte Clube Pelotas. Produtos oficiais, camisas de jogo, linha casual e acessórios exclusivos.";
-
-    @Column(name = "store_facade_url", length = 500)
-    private String storeFacadeUrl;
-
     @Column(name = "store_external_url", length = 500)
     private String storeExternalUrl;
 
@@ -118,51 +107,8 @@ public class Setting {
     private Boolean storeIsOnlineActive = false;
 
     @Builder.Default
-    @Column(name = "store_instagram_url", length = 255)
-    private String storeInstagramUrl = "https://www.instagram.com/alcateia.ecpelotas/";
-
-    @Builder.Default
-    @Column(name = "store_instagram_description", length = 255)
-    private String storeInstagramDescription = "Acompanhe lançamentos de uniformes, bastidores da boutique, reposições e novidades diárias em primeira mão.";
-
-    @Builder.Default
-    @Column(name = "store_whatsapp_number", length = 50)
-    private String storeWhatsappNumber = "5553999999999";
-
-    @Builder.Default
-    @Column(name = "store_whatsapp_description", length = 255)
-    private String storeWhatsappDescription = "Consulte tamanhos disponíveis, envie seu comprovante e garanta seu manto com atendimento personalizado.";
-
-    @Builder.Default
-    @Column(name = "store_whatsapp_message", length = 255)
-    private String storeWhatsappMessage = "Olá! Gostaria de informações sobre produtos e mantos oficiais do E.C. Pelotas.";
-
-    @Builder.Default
-    @Column(name = "store_opening_hours", length = 255)
-    private String storeOpeningHours = "Segunda a Sexta: 09h às 19h | Sábado: 09h às 13h | Dias de jogos na Boca do Lobo: até o intervalo";
-
-    @Builder.Default
-    @Column(name = "store_address", length = 255)
-    private String storeAddress = "Estádio Boca do Lobo - Av. Bento Gonçalves esquina Parque Dom Antônio Zattera - Pelotas/RS";
-
-    @Builder.Default
-    @Column(name = "store_has_member_discount")
-    private Boolean storeHasMemberDiscount = true;
-
-    @Builder.Default
-    @Column(name = "store_member_discount_text", length = 255)
-    private String storeMemberDiscountText = "Sócios do Pelotas em dia têm desconto exclusivo em produtos e mantos oficiais mediante apresentação da carteirinha física ou digital.";
-
-    @Builder.Default
     @Column(name = "newsletter_is_active", nullable = false)
     private Boolean newsletterIsActive = true;
-
-    @Builder.Default
-    @Column(name = "ai_assistant_enabled", nullable = false)
-    private Boolean aiAssistantEnabled = true;
-
-    @Column(name = "ai_provider", length = 20)
-    private String aiProvider;
 
     @Builder.Default
     @Column(name = "developer_credit_enabled", nullable = false)

@@ -29,7 +29,7 @@ import java.util.UUID;
 @RequestMapping("/athletes/admin")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAuthority('football.manage') or hasRole('ADMIN') or hasRole('OWNER') or hasRole('EDITOR')")
+@PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'EDITOR', 'FOOTBALL')")
 @Tag(name = "Futebol: Atletas (Gestão Administrativa)", description = "CRUD de atletas do banco permanente e uploads")
 
 public class AthletesAdminController {

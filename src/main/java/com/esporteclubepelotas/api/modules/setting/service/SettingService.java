@@ -1,7 +1,9 @@
 package com.esporteclubepelotas.api.modules.setting.service;
 
+import com.esporteclubepelotas.api.common.cache.FrontendRevalidationService;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.exception.ForbiddenException;
+import com.esporteclubepelotas.api.common.security.RbacSecurityService;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
@@ -39,6 +41,8 @@ public class SettingService {
     private final StorageService storageService;
     private final TransactionTemplate transactionTemplate;
     private final PortalWebSocketHandler webSocketHandler;
+    private final RbacSecurityService rbacSecurityService;
+    private final FrontendRevalidationService frontendRevalidationService;
 
     @Cacheable(value = "publicSettings", sync = true)
     @Transactional
@@ -60,20 +64,10 @@ public class SettingService {
         return Map.of("url", logoUrl);
     }
 
-    public Map<String, String> uploadStoreFacade(MultipartFile file) {
-        String facadeUrl = MediaUploadSanitizer.uploadAndVerify(
-                file,
-                "settings",
-                "store-facade-" + System.currentTimeMillis() + ".jpg",
-                MediaUploadSanitizer.MediaKind.IMAGE,
-                storageService,
-                "Falha ao enviar foto da fachada da loja."
-        );
-        return Map.of("url", facadeUrl);
-    }
-
     @CacheEvict(value = "publicSettings", allEntries = true)
     public SettingResponseDto updateSettings(SettingUpdateDto dto, MultipartFile logoFile) {
+        enforceSettingsScopePermission(dto, logoFile);
+
         // Upload prévio fora de transação JDBC para não prender conexão do pool durante I/O Firebase
         String uploadedLogoUrl = (logoFile != null && !logoFile.isEmpty())
                 ? MediaUploadSanitizer.uploadAndVerify(
@@ -112,30 +106,21 @@ public class SettingService {
                 if (dto.getYouthPillars() != null) setting.setYouthPillars(new ArrayList<>(dto.getYouthPillars()));
                 if (dto.getYouthTryouts() != null) setting.setYouthTryouts(dto.getYouthTryouts());
 
-                // Loja Oficial Alcateia
-                if (dto.getStoreName() != null) setting.setStoreName(dto.getStoreName().trim());
-                if (dto.getStoreDescription() != null) setting.setStoreDescription(dto.getStoreDescription().trim());
-                if (dto.getStoreFacadeUrl() != null && !MediaUploadSanitizer.isBlobUrl(dto.getStoreFacadeUrl())) {
-                    setting.setStoreFacadeUrl(MediaUploadSanitizer.sanitizeNullableUrl(dto.getStoreFacadeUrl()));
+                // Loja Oficial (E-commerce Externo)
+                if (dto.getStoreExternalUrl() != null) {
+                    setting.setStoreExternalUrl(normalizeHttpUrl(
+                            dto.getStoreExternalUrl(),
+                            "O link da loja deve ser uma URL válida iniciando com http:// ou https://."
+                    ));
                 }
-                if (dto.getStoreExternalUrl() != null) setting.setStoreExternalUrl(dto.getStoreExternalUrl().trim());
-                if (dto.getStoreIsOnlineActive() != null) setting.setStoreIsOnlineActive(dto.getStoreIsOnlineActive());
-                if (dto.getStoreInstagramUrl() != null) setting.setStoreInstagramUrl(dto.getStoreInstagramUrl().trim());
-                if (dto.getStoreInstagramDescription() != null) setting.setStoreInstagramDescription(dto.getStoreInstagramDescription().trim());
-                if (dto.getStoreWhatsappNumber() != null) setting.setStoreWhatsappNumber(dto.getStoreWhatsappNumber().trim());
-                if (dto.getStoreWhatsappDescription() != null) setting.setStoreWhatsappDescription(dto.getStoreWhatsappDescription().trim());
-                if (dto.getStoreWhatsappMessage() != null) setting.setStoreWhatsappMessage(dto.getStoreWhatsappMessage().trim());
-                if (dto.getStoreOpeningHours() != null) setting.setStoreOpeningHours(dto.getStoreOpeningHours().trim());
-                if (dto.getStoreAddress() != null) setting.setStoreAddress(dto.getStoreAddress().trim());
-                if (dto.getStoreHasMemberDiscount() != null) setting.setStoreHasMemberDiscount(dto.getStoreHasMemberDiscount());
-                if (dto.getStoreMemberDiscountText() != null) setting.setStoreMemberDiscountText(dto.getStoreMemberDiscountText().trim());
+                if (dto.getStoreIsOnlineActive() != null) {
+                    setting.setStoreIsOnlineActive(dto.getStoreIsOnlineActive());
+                }
+                if (Boolean.TRUE.equals(setting.getStoreIsOnlineActive())
+                        && (setting.getStoreExternalUrl() == null || setting.getStoreExternalUrl().isBlank())) {
+                    throw new BusinessException("Informe o link da loja contratada para ativar o redirecionamento.", HttpStatus.BAD_REQUEST);
+                }
                 if (dto.getNewsletterIsActive() != null) setting.setNewsletterIsActive(dto.getNewsletterIsActive());
-                if (dto.getAiAssistantEnabled() != null) {
-                    if (!isCurrentUserOwner()) {
-                        throw new ForbiddenException("Apenas o usuário OWNER pode ativar ou desativar o Assistente de IA.");
-                    }
-                    setting.setAiAssistantEnabled(dto.getAiAssistantEnabled());
-                }
 
                 applyDeveloperCreditUpdates(setting, dto);
             }
@@ -154,6 +139,7 @@ public class SettingService {
 
             Setting saved = settingRepository.save(setting);
             webSocketHandler.broadcastAfterCommit("settings", "UPDATED", "global");
+            frontendRevalidationService.revalidateAfterCommit(List.of("settings"), List.of("/", "/loja"));
             return SettingResponseDto.fromEntity(saved);
         });
     }
@@ -186,53 +172,6 @@ public class SettingService {
                 .provider(provider)
                 .externalUrl(externalUrl)
                 .build();
-    }
-
-    @Transactional(readOnly = true)
-    public boolean isAiAssistantEnabled() {
-        return settingRepository.findFirstByOrderByIdAsc()
-                .map(s -> !Boolean.FALSE.equals(s.getAiAssistantEnabled()))
-                .orElse(true);
-    }
-
-    @Transactional(readOnly = true)
-    public java.util.Optional<String> getConfiguredAiProvider() {
-        return settingRepository.findFirstByOrderByIdAsc()
-                .map(Setting::getAiProvider)
-                .filter(p -> p != null && !p.isBlank());
-    }
-
-    @CacheEvict(value = "publicSettings", allEntries = true)
-    @Transactional
-    public String setAiProvider(String rawProvider) {
-        String normalized = rawProvider != null ? rawProvider.trim().toUpperCase(Locale.ROOT) : "";
-        if (!"MOCK".equals(normalized) && !"GEMINI".equals(normalized) && !"GROQ".equals(normalized)) {
-            throw new BusinessException(
-                    "Provedor de IA inválido. Utilize MOCK, GEMINI ou GROQ.",
-                    HttpStatus.BAD_REQUEST
-            );
-        }
-        Setting setting = settingRepository.findFirstByOrderByIdAsc()
-                .orElseGet(this::createDefaultSettings);
-        setting.setAiProvider(normalized);
-        settingRepository.save(setting);
-        webSocketHandler.broadcastAfterCommit("settings", "AI_PROVIDER_UPDATED", normalized);
-        return normalized;
-    }
-
-    @CacheEvict(value = "publicSettings", allEntries = true)
-    @Transactional
-    public boolean setAiAssistantEnabled(boolean enabled) {
-        Setting setting = settingRepository.findFirstByOrderByIdAsc()
-                .orElseGet(this::createDefaultSettings);
-        setting.setAiAssistantEnabled(enabled);
-        settingRepository.save(setting);
-        webSocketHandler.broadcastAfterCommit(
-                "settings",
-                enabled ? "AI_ASSISTANT_ENABLED" : "AI_ASSISTANT_DISABLED",
-                "global"
-        );
-        return enabled;
     }
 
     @Transactional
@@ -287,20 +226,8 @@ public class SettingService {
                 .stadiumAddress("Av. Bento Gonçalves esquina Parque Dom Antônio Zattera - Pelotas/RS, CEP 96015-140")
                 .googleMapsEmbedUrl("https://maps.google.com/maps?q=Est%C3%A1dio+Boca+do+Lobo,+Pelotas+-+RS&t=&z=16&ie=UTF8&iwloc=&output=embed")
                 .copyrightText("© 2026 Esporte Clube Pelotas. Todos os direitos reservados.")
-                .storeName("Alcateia")
-                .storeDescription("Vista o manto áureo-cerúleo e apoie o Esporte Clube Pelotas. Produtos oficiais, camisas de jogo, linha casual e acessórios exclusivos.")
-                .storeFacadeUrl(null)
                 .storeExternalUrl(null)
                 .storeIsOnlineActive(false)
-                .storeInstagramUrl("https://www.instagram.com/alcateia.ecpelotas/")
-                .storeInstagramDescription("Acompanhe lançamentos de uniformes, bastidores da boutique, reposições e novidades diárias em primeira mão.")
-                .storeWhatsappNumber("5553999999999")
-                .storeWhatsappDescription("Consulte tamanhos disponíveis, envie seu comprovante e garanta seu manto com atendimento personalizado.")
-                .storeWhatsappMessage("Olá! Gostaria de informações sobre produtos e mantos oficiais do E.C. Pelotas.")
-                .storeOpeningHours("Segunda a Sexta: 09h às 19h | Sábado: 09h às 13h | Dias de jogos na Boca do Lobo: até o intervalo")
-                .storeAddress("Estádio Boca do Lobo - Av. Bento Gonçalves esquina Parque Dom Antônio Zattera - Pelotas/RS")
-                .storeHasMemberDiscount(true)
-                .storeMemberDiscountText("Sócios do Pelotas em dia têm desconto exclusivo em produtos e mantos oficiais mediante apresentação da carteirinha física ou digital.")
                 .build();
 
         return settingRepository.save(setting);
@@ -340,14 +267,53 @@ public class SettingService {
         }
     }
 
+    private void enforceSettingsScopePermission(SettingUpdateDto dto, MultipartFile logoFile) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return;
+        }
+        if (rbacSecurityService.canWrite(auth, "settings", "settings.manage")) {
+            return;
+        }
+        boolean hasGlobalChanges = (logoFile != null && !logoFile.isEmpty()) || hasNonStoreFieldUpdates(dto);
+        if (hasGlobalChanges) {
+            throw new ForbiddenException("Apenas perfis com permissão de Configurações podem alterar dados institucionais do portal.");
+        }
+    }
+
+    private boolean hasNonStoreFieldUpdates(SettingUpdateDto dto) {
+        if (dto == null) {
+            return false;
+        }
+        return dto.getClubName() != null
+                || dto.getClubLogoUrl() != null
+                || dto.getClubLogoGallery() != null
+                || dto.getSocialLinks() != null
+                || dto.getContactPhones() != null
+                || dto.getContactEmails() != null
+                || dto.getOpeningHours() != null
+                || dto.getFooterNavigationLinks() != null
+                || dto.getStadiumName() != null
+                || dto.getStadiumAddress() != null
+                || dto.getGoogleMapsEmbedUrl() != null
+                || dto.getCopyrightText() != null
+                || dto.getMembershipSystemProvider() != null
+                || dto.getMembershipExternalUrl() != null
+                || dto.getYouthPillars() != null
+                || dto.getYouthTryouts() != null
+                || dto.getNewsletterIsActive() != null
+                || dto.getDeveloperCreditEnabled() != null
+                || dto.getDeveloperCreditName() != null
+                || dto.getDeveloperCreditUrl() != null;
+    }
+
     private boolean isCurrentUserOwner() {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated()) {
             return false;
         }
         if (auth.getPrincipal() instanceof UserPrincipal principal) {
-            return "OWNER".equalsIgnoreCase(principal.getRole())
-                    || "ROLE_OWNER".equalsIgnoreCase(principal.getRole());
+            return principal.hasRole("OWNER");
         }
         return auth.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_OWNER".equalsIgnoreCase(a.getAuthority())
@@ -355,6 +321,13 @@ public class SettingService {
     }
 
     private String normalizeDeveloperCreditUrl(String rawUrl) {
+        return normalizeHttpUrl(
+                rawUrl,
+                "O link do desenvolvedor deve ser uma URL válida iniciando com http:// ou https://."
+        );
+    }
+
+    private String normalizeHttpUrl(String rawUrl, String errorMessage) {
         if (rawUrl == null || rawUrl.isBlank()) {
             return null;
         }
@@ -364,17 +337,11 @@ public class SettingService {
             String scheme = parsed.getScheme() != null ? parsed.getScheme().toLowerCase(Locale.ROOT) : "";
             if ((!"http".equals(scheme) && !"https".equals(scheme))
                     || parsed.getHost() == null || parsed.getHost().isBlank()) {
-                throw new BusinessException(
-                        "O link do desenvolvedor deve ser uma URL válida iniciando com http:// ou https://.",
-                        HttpStatus.BAD_REQUEST
-                );
+                throw new BusinessException(errorMessage, HttpStatus.BAD_REQUEST);
             }
             return trimmed;
         } catch (IllegalArgumentException ex) {
-            throw new BusinessException(
-                    "O link do desenvolvedor deve ser uma URL válida iniciando com http:// ou https://.",
-                    HttpStatus.BAD_REQUEST
-            );
+            throw new BusinessException(errorMessage, HttpStatus.BAD_REQUEST);
         }
     }
 }

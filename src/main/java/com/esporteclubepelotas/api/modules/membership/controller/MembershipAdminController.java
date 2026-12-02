@@ -29,7 +29,7 @@ import java.util.UUID;
 @RequestMapping("/admin/membership")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAuthority('membership.manage') or hasRole('ADMIN') or hasRole('OWNER')")
+@PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
 @Tag(name = "Planos de Sócios (Administração)", description = "Gestão de planos, vantagens, destaques e leads de adesão do Quadro Social")
 public class MembershipAdminController {
 

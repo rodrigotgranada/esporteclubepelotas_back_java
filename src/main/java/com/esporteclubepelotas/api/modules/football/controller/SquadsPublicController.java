@@ -8,6 +8,7 @@ import com.esporteclubepelotas.api.modules.football.dto.YouthPortalConfigDto;
 import com.esporteclubepelotas.api.modules.football.entity.SquadCategory;
 import com.esporteclubepelotas.api.modules.football.service.SquadsPublicService;
 import com.esporteclubepelotas.api.modules.football.service.YouthPortalService;
+import com.esporteclubepelotas.api.modules.systemmodule.service.SystemModuleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ public class SquadsPublicController {
 
     private final SquadsPublicService squadsPublicService;
     private final YouthPortalService youthPortalService;
+    private final SystemModuleService systemModuleService;
 
     @GetMapping("/seasons")
     @Operation(summary = "Listar temporadas e categorias disponíveis para filtros no portal")
@@ -34,6 +36,7 @@ public class SquadsPublicController {
     @GetMapping("/youth-config")
     @Operation(summary = "Obter configurações dinâmicas do Portal da Base (Pilares, Critérios de Peneiras e Contatos)")
     public ResponseEntity<YouthPortalConfigDto> getYouthConfig() {
+        systemModuleService.requireModuleActive("youth", "Categorias de Base");
         return ResponseEntity.ok(youthPortalService.getConfig());
     }
 

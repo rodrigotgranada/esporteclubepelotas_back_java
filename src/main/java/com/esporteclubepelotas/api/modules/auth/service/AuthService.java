@@ -32,8 +32,10 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -132,6 +134,7 @@ public class AuthService {
                 .birthDate(dto.getBirthDate())
                 .phone(dto.getPhone())
                 .role(role)
+                .roles(role != null ? new LinkedHashSet<>(List.of(role)) : new LinkedHashSet<>())
                 .status(UserStatus.PENDING)
                 .isActive(true)
                 .emailVerified(false)
@@ -155,7 +158,7 @@ public class AuthService {
                 user.setSocioLastSyncedAt(Instant.now());
                 Role socioRole = roleRepository.findByName("SOCIO").orElse(null);
                 if (socioRole != null) {
-                    user.setRole(socioRole);
+                    user.assignRoles(List.of(socioRole));
                 }
                 log.info("🎉 Auto-vínculo de Sócio ElevenTickets realizado para novo cadastro: CPF {}", cleanCpf);
             }
@@ -362,16 +365,30 @@ public class AuthService {
     }
 
     private UserPrincipal toPrincipal(User user) {
-        String roleName = user.getRole() != null ? user.getRole().getName() : "USER";
+        List<Role> effectiveRoles = user.getEffectiveRoles();
+        List<String> roleNames = effectiveRoles.stream()
+                .map(r -> r.getName().trim().toUpperCase())
+                .distinct()
+                .toList();
+        if (roleNames.isEmpty()) {
+            roleNames = List.of("USER");
+        }
+        String primaryRoleName = user.getRole() != null ? user.getRole().getName() : roleNames.get(0);
+        List<String> permissions = effectiveRoles.stream()
+                .flatMap(r -> r.getPermissions() != null ? r.getPermissions().stream() : java.util.stream.Stream.empty())
+                .distinct()
+                .toList();
+        boolean canAccessAdmin = effectiveRoles.stream().anyMatch(Role::isCanAccessAdmin);
+
         return UserPrincipal.builder()
                 .id(user.getId())
                 .name(user.getFirstName() + " " + user.getLastName())
                 .email(user.getEmail())
                 .cpf(user.getCpf())
-                .role(roleName)
-                .permissions(user.getRole() != null && user.getRole().getPermissions() != null
-                        ? new java.util.ArrayList<>(user.getRole().getPermissions())
-                        : Collections.emptyList())
+                .role(primaryRoleName)
+                .roles(roleNames)
+                .canAccessAdmin(canAccessAdmin)
+                .permissions(permissions)
                 .tokenVersion(user.getTokenVersion())
                 .active(user.isActive())
                 .build();

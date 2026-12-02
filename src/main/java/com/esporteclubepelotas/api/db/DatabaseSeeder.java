@@ -71,6 +71,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 "Proprietário",
                 "Controle irrestrito e absoluto de todo o portal e permissões",
                 List.of("*"),
+                true,
                 true
         )) createdCount++;
 
@@ -79,6 +80,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 "Administrador",
                 "Gestão completa de notícias, futebol, ídolos e torcedores",
                 List.of("news.manage", "football.manage", "idols.manage", "users.manage", "settings.manage"),
+                true,
                 true
         )) createdCount++;
 
@@ -87,7 +89,17 @@ public class DatabaseSeeder implements CommandLineRunner {
                 "Editor de Comunicação",
                 "Redação e publicação de matérias, fotos e memorial",
                 List.of("news.manage", "idols.manage"),
-                false
+                false,
+                true
+        )) createdCount++;
+
+        if (ensureRole(
+                "HISTORY",
+                "Gestor de História",
+                "Acesso setorial dedicado à História e Linha do Tempo do clube",
+                List.of("history.read", "history.create", "history.update", "history.delete", "timeline.manage"),
+                false,
+                true
         )) createdCount++;
 
         if (ensureRole(
@@ -95,14 +107,16 @@ public class DatabaseSeeder implements CommandLineRunner {
                 "Sócio Áureo-Cerúleo",
                 "Acesso exclusivo a benefícios do quadro social e ingressos",
                 List.of("socio.read"),
+                false,
                 false
         )) createdCount++;
 
         if (ensureRole(
                 "USER",
                 "Torcedor",
-                "Acesso público a comentários, reações e perfil",
+                "Acesso público ao portal e perfil do torcedor",
                 List.of(),
+                false,
                 false
         )) createdCount++;
 
@@ -116,7 +130,8 @@ public class DatabaseSeeder implements CommandLineRunner {
             String label,
             String description,
             List<String> permissions,
-            boolean isImmutable
+            boolean isImmutable,
+            boolean canAccessAdmin
     ) {
         Role existing = roleRepository.findWithPermissionsByName(name).orElse(null);
         if (existing == null) {
@@ -126,36 +141,61 @@ public class DatabaseSeeder implements CommandLineRunner {
                     .description(description)
                     .permissions(new ArrayList<>(permissions))
                     .isImmutable(isImmutable)
+                    .canAccessAdmin(canAccessAdmin)
                     .build();
             roleRepository.save(role);
             return true;
         }
 
+        boolean changed = false;
         if ((existing.getPermissions() == null || existing.getPermissions().isEmpty()) && !permissions.isEmpty()) {
             existing.setPermissions(new ArrayList<>(permissions));
+            changed = true;
+        }
+        if (canAccessAdmin && !existing.isCanAccessAdmin() && existing.isImmutable()) {
+            existing.setCanAccessAdmin(true);
+            changed = true;
+        }
+        if (changed) {
             roleRepository.save(existing);
         }
         return false;
     }
 
     private void seedModules() {
-        if (moduleRepository.count() > 0) return;
-
-        log.info("🌱 [DatabaseSeeder] Criando Módulos do Sistema...");
-
-        List<SystemModule> modules = List.of(
+        List<SystemModule> catalog = List.of(
                 SystemModule.builder().name("Usuários").slug("users").description("Gestão de torcedores e acessos").isActive(true).build(),
                 SystemModule.builder().name("Matérias").slug("news").description("Portal de notícias e comunicação").isActive(true).build(),
                 SystemModule.builder().name("Ídolos & Memorial").slug("idols").description("Lendas da Boca do Lobo").isActive(true).build(),
                 SystemModule.builder().name("Futebol").slug("football").description("Plantel, atletas e comissão técnica").isActive(true).build(),
+                SystemModule.builder().name("Futebol Feminino (Lobas)").slug("female").description("Hub dedicado, elenco, comissão, notícias e competições das Lobas do Pelotas").isActive(true).build(),
+                SystemModule.builder().name("Categorias de Base").slug("youth").description("Hub dedicado, elencos sub-15, sub-17, sub-20 e formação de atletas").isActive(true).build(),
+                SystemModule.builder().name("Campeonatos & Jogos").slug("matches").description("Calendário oficial de partidas, ao vivo e tabela de campeonatos").isActive(true).build(),
+                SystemModule.builder().name("Clubes Adversários").slug("clubs").description("Cadastro oficial de clubes adversários com distintivo, estádio oficial e cidade sede").isActive(true).build(),
                 SystemModule.builder().name("História").slug("history").description("Linha do tempo e patrimônio centenário").isActive(true).build(),
+                SystemModule.builder().name("Estádio Boca do Lobo").slug("stadium").description("História, mapa, setores, capacidade e tour virtual da Boca do Lobo").isActive(true).build(),
                 SystemModule.builder().name("Configurações").slug("settings").description("Personalização e temas do clube").isActive(true).build(),
                 SystemModule.builder().name("Hino Oficial").slug("anthem").description("Hino oficial, letras, versões de áudio e história dos compositores").isActive(true).build(),
-                SystemModule.builder().name("Símbolos e Mascote").slug("symbols").description("Mascote oficial, histórico de mascotes, escudos históricos, bandeira e cores áureo-cerúleas").isActive(true).build()
+                SystemModule.builder().name("Símbolos & Mascote").slug("symbols").description("Mascote oficial, histórico de mascotes, escudos históricos, bandeira e cores áureo-cerúleas").isActive(true).build(),
+                SystemModule.builder().name("Acervo de Mantos & Uniformes").slug("kits").description("Catálogo oficial e acervo histórico de camisas e uniformes do clube").isActive(true).build(),
+                SystemModule.builder().name("Loja Oficial").slug("store").description("Redirecionamento e controle de exibição da loja oficial externa do clube").isActive(true).build(),
+                SystemModule.builder().name("Quadro Social (Sócios)").slug("membership").description("Planos de sócios oficiais e captação de adesões").isActive(true).build(),
+                SystemModule.builder().name("Ingressos & Bilheteria").slug("tickets").description("Bilheteria oficial e acesso aos jogos na Boca do Lobo").isActive(true).build(),
+                SystemModule.builder().name("Transparência & Governança").slug("transparency").description("Portal de prestação de contas, estatutos, balanços patrimoniais e conselhos do clube").isActive(true).build(),
+                SystemModule.builder().name("Enquetes da Torcida").slug("polls").description("Enquetes e votações oficiais para torcida e sócios").isActive(true).build(),
+                SystemModule.builder().name("Newsletter Oficial").slug("newsletter").description("Captação e envio de boletins oficiais por e-mail").isActive(true).build(),
+                SystemModule.builder().name("Patrocinadores Oficiais").slug("sponsors").description("Patrocinadores e parceiros exibidos no portal").isActive(true).build(),
+                SystemModule.builder().name("Promoções & Popups").slug("promotions").description("Campanhas promocionais e banner modal na abertura do portal").isActive(true).build()
         );
 
-        moduleRepository.saveAll(modules);
-        log.info("✅ [DatabaseSeeder] 6 Módulos do Sistema cadastrados com sucesso.");
+        List<SystemModule> missing = catalog.stream()
+                .filter(m -> moduleRepository.findBySlug(m.getSlug()).isEmpty())
+                .toList();
+
+        if (!missing.isEmpty()) {
+            log.info("🌱 [DatabaseSeeder] Registrando {} Módulo(s) do Sistema...", missing.size());
+            moduleRepository.saveAll(missing);
+        }
     }
 
     private void seedUsers() {
@@ -248,7 +288,6 @@ public class DatabaseSeeder implements CommandLineRunner {
                 .cpf(cpf)
                 .passwordHash(passwordEncoder.encode("admin123"))
                 .avatarUrl(avatarUrl)
-                .role(role)
                 .status(UserStatus.ACTIVE)
                 .isActive(true)
                 .emailVerified(true)
@@ -259,6 +298,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 .addresses(addresses)
                 .preferences(preferences)
                 .build();
+        user.assignRoles(List.of(role));
 
         userRepository.save(user);
         log.info("✅ [DatabaseSeeder] Usuário {} ({}) cadastrado: {} / Senha: admin123", firstName, roleName, email);
@@ -473,9 +513,6 @@ public class DatabaseSeeder implements CommandLineRunner {
                         "https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=800&q=80"
                 ))
                 .viewsCount(128L)
-                .allowReactions(true)
-                .allowComments(true)
-                .reactions(NewsReactionsCounter.builder().wolf(42).fire(18).clap(35).heart(64).build())
                 .isActive(true)
                 .build();
 
@@ -496,9 +533,6 @@ public class DatabaseSeeder implements CommandLineRunner {
                 .author(author)
                 .publishedAt(now.minusSeconds(7200))
                 .viewsCount(74L)
-                .allowReactions(true)
-                .allowComments(true)
-                .reactions(NewsReactionsCounter.builder().wolf(15).fire(5).clap(20).heart(33).build())
                 .isActive(true)
                 .build();
 
@@ -519,9 +553,6 @@ public class DatabaseSeeder implements CommandLineRunner {
                 .author(author)
                 .publishedAt(now.minusSeconds(14400))
                 .viewsCount(52L)
-                .allowReactions(true)
-                .allowComments(true)
-                .reactions(NewsReactionsCounter.builder().wolf(10).fire(8).clap(14).heart(19).build())
                 .isActive(true)
                 .build();
 

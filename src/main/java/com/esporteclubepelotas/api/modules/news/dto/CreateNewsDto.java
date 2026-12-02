@@ -96,14 +96,6 @@ public class CreateNewsDto {
     private String youtubeVideoUrl;
 
     @Builder.Default
-    @Schema(description = "Permitir reações dos torcedores", example = "true")
-    private Boolean allowReactions = true;
-
-    @Builder.Default
-    @Schema(description = "Permitir comentários dos torcedores", example = "true")
-    private Boolean allowComments = true;
-
-    @Builder.Default
     @Schema(description = "Enviar matéria via Newsletter para os inscritos ao publicar", example = "false")
     private Boolean sendNewsletter = false;
 }

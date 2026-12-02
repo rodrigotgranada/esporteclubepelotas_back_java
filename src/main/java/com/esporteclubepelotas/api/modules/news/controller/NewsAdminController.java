@@ -4,16 +4,13 @@ import com.esporteclubepelotas.api.common.security.CurrentUser;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.modules.news.dto.CreateCategoryDto;
 import com.esporteclubepelotas.api.modules.news.dto.CreateNewsDto;
-import com.esporteclubepelotas.api.modules.news.dto.GetNewsCommentsResponseDto;
 import com.esporteclubepelotas.api.modules.news.dto.GetNewsResponseDto;
 import com.esporteclubepelotas.api.modules.news.dto.NewsArticleDto;
 import com.esporteclubepelotas.api.modules.news.dto.NewsCategoryDto;
-import com.esporteclubepelotas.api.modules.news.dto.NewsCommentDto;
 import com.esporteclubepelotas.api.modules.news.dto.QueryNewsDto;
 import com.esporteclubepelotas.api.modules.news.dto.ShowcaseResponseDto;
 import com.esporteclubepelotas.api.modules.news.dto.UpdateNewsDto;
 import com.esporteclubepelotas.api.modules.news.dto.UpdateShowcaseDto;
-import com.esporteclubepelotas.api.modules.news.entity.NewsCommentStatus;
 import com.esporteclubepelotas.api.modules.news.service.NewsAdminGovernanceService;
 import com.esporteclubepelotas.api.modules.news.service.NewsAdminService;
 import com.esporteclubepelotas.api.modules.audit.annotation.AuditLog;
@@ -35,8 +32,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/news/admin")
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAuthority('news.manage') or hasRole('ADMIN') or hasRole('OWNER') or hasRole('EDITOR')")
-@Tag(name = "News (Administração / Editor)", description = "Gestão de matérias, categorias, vitrine da capa e moderação de comentários")
+@PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'EDITOR', 'NEWS')")
+@Tag(name = "News (Administração / Editor)", description = "Gestão de matérias, categorias e vitrine da capa")
 public class NewsAdminController {
 
     private final NewsAdminService newsAdminService;
@@ -107,54 +104,6 @@ public class NewsAdminController {
             throw new IllegalArgumentException("Nenhum arquivo enviado para a galeria.");
         }
         return ResponseEntity.ok(newsAdminService.uploadStandaloneGallery(targetFiles, folderId));
-    }
-
-    @GetMapping("/comments")
-    @Operation(summary = "Listar comentários de todas as matérias para moderação")
-    public ResponseEntity<GetNewsCommentsResponseDto> adminFindComments(
-            @RequestParam(defaultValue = "1") Integer page,
-            @RequestParam(defaultValue = "10") Integer limit,
-            @RequestParam(required = false) NewsCommentStatus status,
-            @RequestParam(required = false) String search,
-            @RequestParam(required = false) String articleId,
-            @RequestParam(required = false) Boolean reportedOnly
-    ) {
-        return ResponseEntity.ok(newsGovernanceService.adminFindComments(page, limit, status, search, articleId, reportedOnly));
-    }
-
-    @PatchMapping("/comments/{commentId}/dismiss-report")
-    @AuditLog(module = "news-comments", action = "DISMISS_REPORT", description = "Denúncia de comentário desconsiderada como falso positivo")
-    @Operation(summary = "Ignorar denúncia de comentário (Falso Positivo) mantendo-o ativo")
-    public ResponseEntity<NewsCommentDto> adminDismissCommentReport(@PathVariable UUID commentId) {
-        return ResponseEntity.ok(newsGovernanceService.adminDismissCommentReport(commentId));
-    }
-
-    @PatchMapping("/comments/{commentId}/status")
-    @AuditLog(module = "news-comments", action = "UPDATE_STATUS", description = "Alteração de status de moderação do comentário")
-    @Operation(summary = "Alterar status de moderação do comentário (ACTIVE ou HIDDEN)")
-    public ResponseEntity<NewsCommentDto> adminUpdateCommentStatus(
-            @PathVariable UUID commentId,
-            @RequestBody Map<String, String> body
-    ) {
-        String rawStatus = body != null ? body.get("status") : null;
-        if (rawStatus == null || rawStatus.isBlank()) {
-            throw new IllegalArgumentException("O campo 'status' é obrigatório.");
-        }
-        NewsCommentStatus status;
-        try {
-            status = NewsCommentStatus.valueOf(rawStatus.trim().toUpperCase());
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalArgumentException("Status inválido. Informe ACTIVE ou HIDDEN.");
-        }
-        return ResponseEntity.ok(newsGovernanceService.adminUpdateCommentStatus(commentId, status));
-    }
-
-    @DeleteMapping("/comments/{commentId}")
-    @AuditLog(module = "news-comments", action = "DELETE_COMMENT", description = "Exclusão lógica de comentário pelo moderador")
-    @Operation(summary = "Excluir comentário na moderação (soft-delete)")
-    public ResponseEntity<Map<String, Object>> adminDeleteComment(@PathVariable UUID commentId) {
-        newsGovernanceService.adminDeleteComment(commentId);
-        return ResponseEntity.ok(Map.of("success", true, "message", "Comentário excluído com sucesso."));
     }
 
     @GetMapping("/showcase")

@@ -21,7 +21,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/opponents/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+@PreAuthorize("@rbac.canWrite(authentication, 'clubs', 'CLUBS', 'module:matches')")
 
 public class OpponentClubsAdminController {
 

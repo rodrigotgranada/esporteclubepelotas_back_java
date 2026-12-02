@@ -2,6 +2,8 @@ package com.esporteclubepelotas.api.modules.systemmodule.controller;
 
 import com.esporteclubepelotas.api.modules.audit.annotation.AuditLog;
 
+import com.esporteclubepelotas.api.modules.systemmodule.dto.SystemModuleAccessDto;
+import com.esporteclubepelotas.api.modules.systemmodule.dto.UpdateSystemModuleAccessDto;
 import com.esporteclubepelotas.api.modules.systemmodule.dto.UpdateSystemModuleStatusDto;
 import com.esporteclubepelotas.api.modules.systemmodule.entity.SystemModule;
 import com.esporteclubepelotas.api.modules.systemmodule.service.SystemModuleService;
@@ -37,5 +39,22 @@ public class SystemModuleController {
             @PathVariable String id,
             @RequestBody(required = false) UpdateSystemModuleStatusDto dto) {
         return ResponseEntity.ok(systemModuleService.toggleStatus(id, dto));
+    }
+
+    @GetMapping("/{id}/access")
+    @PreAuthorize("hasRole('OWNER')")
+    @Operation(summary = "Obter configuração do módulo e permissões granulares por Role")
+    public ResponseEntity<SystemModuleAccessDto> getModuleAccess(@PathVariable String id) {
+        return ResponseEntity.ok(systemModuleService.getModuleAccess(id));
+    }
+
+    @PutMapping("/{id}/access")
+    @AuditLog(module = "SYSTEM_MODULES", action = "UPDATE_MODULE_ACCESS", description = "Atualização de status e permissões por Role do módulo")
+    @PreAuthorize("hasRole('OWNER')")
+    @Operation(summary = "Atualizar status do módulo e permissões granulares por Role")
+    public ResponseEntity<SystemModuleAccessDto> updateModuleAccess(
+            @PathVariable String id,
+            @RequestBody UpdateSystemModuleAccessDto dto) {
+        return ResponseEntity.ok(systemModuleService.updateModuleAccess(id, dto));
     }
 }

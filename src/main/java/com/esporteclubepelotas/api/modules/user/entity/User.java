@@ -11,10 +11,16 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
+import com.esporteclubepelotas.api.modules.user.helper.UserHierarchyHelper;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
@@ -61,8 +67,71 @@ public class User {
     private String avatarUrl;
 
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "role_id", nullable = false)
+    @JoinColumn(name = "role_id")
     private Role role;
+
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(
+            name = "user_roles",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "role_id")
+    )
+    @Builder.Default
+    private Set<Role> roles = new LinkedHashSet<>();
+
+    @Transient
+    public List<Role> getEffectiveRoles() {
+        Map<String, Role> byKey = new LinkedHashMap<>();
+        if (this.roles != null) {
+            for (Role r : this.roles) {
+                if (r != null && r.getName() != null) {
+                    byKey.putIfAbsent(r.getName().trim().toUpperCase(), r);
+                }
+            }
+        }
+        if (this.role != null && this.role.getName() != null) {
+            byKey.putIfAbsent(this.role.getName().trim().toUpperCase(), this.role);
+        }
+        return new ArrayList<>(byKey.values());
+    }
+
+    @Transient
+    public List<String> getEffectiveRoleNames() {
+        List<String> names = getEffectiveRoles().stream()
+                .map(r -> UserHierarchyHelper.normalizeRoleName(r.getName()))
+                .distinct()
+                .toList();
+        return names.isEmpty() ? List.of("USER") : names;
+    }
+
+    public void assignRoles(Collection<Role> targetRoles) {
+        Set<Role> next = new LinkedHashSet<>();
+        if (targetRoles != null) {
+            for (Role r : targetRoles) {
+                if (r != null) {
+                    next.add(r);
+                }
+            }
+        }
+        this.roles = next;
+        this.role = next.stream()
+                .max((a, b) -> Integer.compare(
+                        UserHierarchyHelper.getRoleLevel(a.getName()),
+                        UserHierarchyHelper.getRoleLevel(b.getName())
+                ))
+                .orElse(null);
+    }
+
+    public void replaceMembershipRole(Role oldMembershipRole, Role newMembershipRole) {
+        Set<Role> current = new LinkedHashSet<>(getEffectiveRoles());
+        if (oldMembershipRole != null) {
+            current.removeIf(r -> r.getName() != null && r.getName().equalsIgnoreCase(oldMembershipRole.getName()));
+        }
+        if (newMembershipRole != null) {
+            current.add(newMembershipRole);
+        }
+        assignRoles(current);
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
