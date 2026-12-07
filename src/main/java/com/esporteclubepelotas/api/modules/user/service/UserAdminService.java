@@ -2,7 +2,6 @@ package com.esporteclubepelotas.api.modules.user.service;
 
 import com.esporteclubepelotas.api.common.dto.PageResponseDto;
 import com.esporteclubepelotas.api.common.email.EmailService;
-import com.esporteclubepelotas.api.common.email.EmailTemplateHelper;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.exception.ResourceNotFoundException;
 import com.esporteclubepelotas.api.common.security.AuthTokenStateService;
@@ -10,6 +9,9 @@ import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
 import com.esporteclubepelotas.api.modules.auth.dto.UserSummaryDto;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateDefaults;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateRenderer.RenderedEmail;
+import com.esporteclubepelotas.api.modules.emailtemplate.service.EmailTemplateService;
 import com.esporteclubepelotas.api.modules.role.entity.Role;
 import com.esporteclubepelotas.api.modules.role.repository.RoleRepository;
 import com.esporteclubepelotas.api.modules.user.dto.AdminUpdateUserDto;
@@ -56,6 +58,7 @@ public class UserAdminService {
     private final AuthTokenStateService authTokenStateService;
     private final StorageService storageService;
     private final EmailService emailService;
+    private final EmailTemplateService emailTemplateService;
     private final PortalWebSocketHandler webSocketHandler;
     private final TransactionTemplate transactionTemplate;
 
@@ -484,8 +487,12 @@ public class UserAdminService {
         user.setVerificationCodeExpires(Instant.now().plus(60, ChronoUnit.MINUTES));
         userRepository.save(user);
 
-        String emailHtml = EmailTemplateHelper.getVerificationEmail(code, true);
-        emailService.sendHtmlEmail(user.getEmail(), "Novo Código de Verificação - E.C. Pelotas", emailHtml);
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_EMAIL_VERIFICATION_RESEND,
+                Map.of("codigo", code, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(user.getEmail(), rendered.subject(), rendered.html());
     }
 
     @Transactional
@@ -504,9 +511,14 @@ public class UserAdminService {
         user.setResetPasswordExpires(Instant.now().plus(60, ChronoUnit.MINUTES));
         userRepository.save(user);
 
-        String emailHtml = EmailTemplateHelper.getResetPasswordEmail(frontendUrl, token);
-        emailService.sendHtmlEmail(user.getEmail(), "Redefinição de Senha Solicitada pelo Administrador - E.C. Pelotas",
-                emailHtml);
+        String baseUrl = (frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl : "http://localhost:7999").replaceAll("/+$", "");
+        String resetUrl = baseUrl + "/reset-password?token=" + token;
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_ADMIN_RESET_PASSWORD,
+                Map.of("link_redefinicao", resetUrl, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(user.getEmail(), rendered.subject(), rendered.html());
     }
 
     @Transactional(readOnly = true)

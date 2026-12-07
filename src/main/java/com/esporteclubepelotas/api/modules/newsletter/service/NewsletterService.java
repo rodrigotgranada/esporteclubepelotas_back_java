@@ -1,9 +1,11 @@
 package com.esporteclubepelotas.api.modules.newsletter.service;
 
 import com.esporteclubepelotas.api.common.email.EmailService;
-import com.esporteclubepelotas.api.common.email.EmailTemplateHelper;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.exception.ResourceNotFoundException;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateDefaults;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateRenderer.RenderedEmail;
+import com.esporteclubepelotas.api.modules.emailtemplate.service.EmailTemplateService;
 import com.esporteclubepelotas.api.modules.news.entity.NewsArticle;
 import com.esporteclubepelotas.api.modules.newsletter.dto.NewsletterSubscriberDto;
 import com.esporteclubepelotas.api.modules.newsletter.dto.SubscribeNewsletterDto;
@@ -33,6 +35,7 @@ public class NewsletterService {
     private final NewsletterSubscriberRepository subscriberRepository;
     private final SettingService settingService;
     private final EmailService emailService;
+    private final EmailTemplateService emailTemplateService;
     private final Executor taskExecutor;
 
     @Value("${frontend.url:https://esporte-clube-pelotas-dev.vercel.app}")
@@ -42,11 +45,13 @@ public class NewsletterService {
             NewsletterSubscriberRepository subscriberRepository,
             SettingService settingService,
             EmailService emailService,
+            EmailTemplateService emailTemplateService,
             @Qualifier("taskExecutor") Executor taskExecutor
     ) {
         this.subscriberRepository = subscriberRepository;
         this.settingService = settingService;
         this.emailService = emailService;
+        this.emailTemplateService = emailTemplateService;
         this.taskExecutor = taskExecutor;
     }
 
@@ -93,9 +98,18 @@ public class NewsletterService {
             final String targetEmail = subscriber.getEmail();
             final String targetName = subscriber.getName();
             final String unsubscribeUrl = buildUnsubscribeUrl(subscriber.getUnsubscribeToken());
+            final String portalBase = (frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl : "http://localhost:7999").replaceAll("/+$", "");
             runAfterCommit(() -> taskExecutor.execute(() -> {
-                String html = EmailTemplateHelper.getNewsletterWelcomeEmail(targetName, frontendUrl, unsubscribeUrl);
-                emailService.sendHtmlEmail(targetEmail, "Bem-vindo à Newsletter Oficial - E.C. Pelotas", html);
+                RenderedEmail rendered = emailTemplateService.renderTemplate(
+                        EmailTemplateDefaults.KEY_NEWSLETTER_WELCOME,
+                        java.util.Map.of(
+                                "nome", targetName != null && !targetName.isBlank() ? targetName : "Torcedor Áureo-Cerúleo",
+                                "link_portal", portalBase,
+                                "link_descadastro", unsubscribeUrl != null ? unsubscribeUrl : ""
+                        ),
+                        unsubscribeUrl
+                );
+                emailService.sendHtmlEmail(targetEmail, rendered.subject(), rendered.html());
             }));
         }
 
@@ -146,24 +160,29 @@ public class NewsletterService {
             return;
         }
 
-        String subject = "📰 E.C. Pelotas: " + title;
+        String baseUrl = (frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl : "http://localhost:7999").replaceAll("/+$", "");
+        String articleUrl = baseUrl + "/noticias/" + (slug != null ? slug : "");
         log.info("📧 [Newsletter] Iniciando disparo da matéria '{}' para {} inscrito(s) ativo(s).", title, activeSubscribers.size());
 
         for (int i = 0; i < activeSubscribers.size(); i++) {
             NewsletterSubscriber sub = activeSubscribers.get(i);
             try {
                 String unsubscribeUrl = buildUnsubscribeUrl(sub.getUnsubscribeToken());
-                String html = EmailTemplateHelper.getNewsNewsletterEmail(
-                        title,
-                        subtitle,
-                        summary,
-                        categoryName,
-                        coverImage,
-                        slug,
-                        frontendUrl,
+                java.util.Map<String, String> vars = new java.util.HashMap<>();
+                vars.put("titulo", title != null ? title : "");
+                vars.put("subtitulo", subtitle != null ? subtitle : "");
+                vars.put("resumo", (summary != null && !summary.isBlank()) ? summary : (subtitle != null ? subtitle : ""));
+                vars.put("categoria", categoryName != null ? categoryName : "Notícias");
+                vars.put("imagem_capa", coverImage != null ? coverImage : "");
+                vars.put("link_materia", articleUrl);
+                vars.put("link_descadastro", unsubscribeUrl != null ? unsubscribeUrl : "");
+
+                RenderedEmail rendered = emailTemplateService.renderTemplate(
+                        EmailTemplateDefaults.KEY_NEWS_NEWSLETTER,
+                        vars,
                         unsubscribeUrl
                 );
-                emailService.sendHtmlEmail(sub.getEmail(), subject, html);
+                emailService.sendHtmlEmail(sub.getEmail(), rendered.subject(), rendered.html());
 
                 if (activeSubscribers.size() > 1 && i < activeSubscribers.size() - 1) {
                     Thread.sleep(550);

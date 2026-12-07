@@ -1,8 +1,10 @@
 package com.esporteclubepelotas.api.common.email;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
+import com.esporteclubepelotas.api.modules.emailsetting.model.EmailDeliveryStatus;
 import com.esporteclubepelotas.api.modules.emailsetting.model.EmailProviderType;
 import com.esporteclubepelotas.api.modules.emailsetting.model.SmtpSecurityMode;
+import com.esporteclubepelotas.api.modules.emailsetting.service.EmailDeliveryLogService;
 import com.esporteclubepelotas.api.modules.emailsetting.service.EmailSettingService;
 import com.esporteclubepelotas.api.modules.emailsetting.service.EmailSettingService.ResolvedEmailConfig;
 import jakarta.mail.internet.MimeMessage;
@@ -24,19 +26,36 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 @Slf4j
 @Primary
 @Service
 public class ResendEmailService implements EmailService {
 
-    private final EmailSettingService emailSettingService;
-    private final RestClient restClient;
+    private static final int MAX_CONCURRENT_SMTP_SESSIONS = 2;
 
-    public ResendEmailService(EmailSettingService emailSettingService) {
+    private record CachedSmtpSender(String key, JavaMailSenderImpl sender) {}
+
+    private final EmailSettingService emailSettingService;
+    private final EmailDeliveryLogService emailDeliveryLogService;
+    private final RestClient restClient;
+    private final Semaphore smtpConcurrencyLimiter = new Semaphore(MAX_CONCURRENT_SMTP_SESSIONS, true);
+    private final AtomicReference<CachedSmtpSender> cachedSmtpSender = new AtomicReference<>();
+
+    public ResendEmailService(
+            EmailSettingService emailSettingService,
+            EmailDeliveryLogService emailDeliveryLogService
+    ) {
         this.emailSettingService = emailSettingService;
+        this.emailDeliveryLogService = emailDeliveryLogService;
+
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
@@ -55,36 +74,62 @@ public class ResendEmailService implements EmailService {
     )
     @Override
     public void sendHtmlEmail(String to, String subject, String htmlContent) {
-        dispatchEmail(to, subject, htmlContent, false);
+        dispatchEmail(inferTemplateType(subject), to, subject, htmlContent, false);
     }
 
     @Override
     public void sendHtmlEmailSync(String to, String subject, String htmlContent) {
-        dispatchEmail(to, subject, htmlContent, true);
+        sendHtmlEmailSync(inferTemplateType(subject), to, subject, htmlContent);
+    }
+
+    @Override
+    public void sendHtmlEmailSync(String templateType, String to, String subject, String htmlContent) {
+        String resolvedType = (templateType != null && !templateType.isBlank())
+                ? templateType.trim().toUpperCase(Locale.ROOT)
+                : inferTemplateType(subject);
+        dispatchEmail(resolvedType, to, subject, htmlContent, true);
     }
 
     @Recover
     public void recoverSendHtmlEmail(Exception ex, String to, String subject, String htmlContent) {
+        ResolvedEmailConfig config = safeResolveConfig();
+        EmailProviderType provider = config != null ? config.provider() : EmailProviderType.MOCK;
+        emailDeliveryLogService.record(
+                inferTemplateType(subject),
+                to,
+                subject,
+                provider,
+                EmailDeliveryStatus.FAILED,
+                ex != null ? ex.getMessage() : "Falha após retentativas"
+        );
         log.error("❌ [Email] Falha definitiva após retentativas ao enviar e-mail para {} | Assunto: {} | Erro: {}",
-                to, subject, ex.getMessage(), ex);
+                to, subject, ex != null ? ex.getMessage() : "desconhecido", ex);
     }
 
-    private void dispatchEmail(String to, String subject, String htmlContent, boolean throwUserError) {
+    private void dispatchEmail(
+            String templateType,
+            String to,
+            String subject,
+            String htmlContent,
+            boolean throwUserError
+    ) {
         ResolvedEmailConfig config = emailSettingService.getResolvedConfig();
         if (config.provider() == EmailProviderType.MOCK) {
             log.info("📧 [Email Mock - Fallback] Para: {} | Assunto: {}", to, subject);
+            emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.MOCK, EmailDeliveryStatus.MOCKED, null);
             return;
         }
 
         if (config.provider() == EmailProviderType.SMTP) {
-            sendViaSmtp(config, to, subject, htmlContent, throwUserError);
+            sendViaSmtp(templateType, config, to, subject, htmlContent, throwUserError);
             return;
         }
 
-        sendViaResend(config, to, subject, htmlContent, throwUserError);
+        sendViaResend(templateType, config, to, subject, htmlContent, throwUserError);
     }
 
     private void sendViaResend(
+            String templateType,
             ResolvedEmailConfig config,
             String to,
             String subject,
@@ -94,6 +139,14 @@ public class ResendEmailService implements EmailService {
         String apiKey = config.resendApiKey();
         if (apiKey == null || apiKey.isBlank() || apiKey.startsWith("mock")) {
             log.info("📧 [Email Mock - Fallback] Para: {} | Assunto: {} (API Key do Resend não configurada)", to, subject);
+            emailDeliveryLogService.record(
+                    templateType,
+                    to,
+                    subject,
+                    EmailProviderType.MOCK,
+                    EmailDeliveryStatus.MOCKED,
+                    "API Key do Resend não configurada"
+            );
             return;
         }
 
@@ -115,10 +168,12 @@ public class ResendEmailService implements EmailService {
                     .retrieve()
                     .toBodilessEntity();
 
+            emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.RESEND, EmailDeliveryStatus.SENT, null);
             log.info("✅ [Resend{}] E-mail enviado com sucesso para: {}",
                     config.envFallback() ? " ENV" : "", to);
         } catch (Exception ex) {
             if (throwUserError) {
+                emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.RESEND, EmailDeliveryStatus.FAILED, ex.getMessage());
                 throw new BusinessException("Falha no disparo via Resend: " + ex.getMessage(), HttpStatus.BAD_REQUEST);
             }
             throw ex;
@@ -126,35 +181,21 @@ public class ResendEmailService implements EmailService {
     }
 
     private void sendViaSmtp(
+            String templateType,
             ResolvedEmailConfig config,
             String to,
             String subject,
             String htmlContent,
             boolean throwUserError
     ) {
+        boolean acquired = false;
         try {
-            JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
-            mailSender.setHost(config.smtpHost());
-            mailSender.setPort(config.smtpPort());
-            mailSender.setUsername(config.smtpUsername());
-            mailSender.setPassword(config.smtpPassword());
-            mailSender.setDefaultEncoding(StandardCharsets.UTF_8.name());
-
-            Properties props = mailSender.getJavaMailProperties();
-            props.put("mail.transport.protocol", "smtp");
-            props.put("mail.smtp.auth", "true");
-            props.put("mail.smtp.connectiontimeout", "5000");
-            props.put("mail.smtp.timeout", "10000");
-            props.put("mail.smtp.writetimeout", "10000");
-
-            SmtpSecurityMode security = config.smtpSecurity();
-            if (security == SmtpSecurityMode.STARTTLS) {
-                props.put("mail.smtp.starttls.enable", "true");
-                props.put("mail.smtp.starttls.required", "true");
-            } else if (security == SmtpSecurityMode.SSL_TLS) {
-                props.put("mail.smtp.ssl.enable", "true");
+            acquired = smtpConcurrencyLimiter.tryAcquire(15, TimeUnit.SECONDS);
+            if (!acquired) {
+                throw new IllegalStateException("Limite de conexões SMTP simultâneas atingido; tente novamente em instantes.");
             }
 
+            JavaMailSenderImpl mailSender = getOrCreateSmtpSender(config);
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(config.fromEmail(), config.fromName());
@@ -166,12 +207,108 @@ public class ResendEmailService implements EmailService {
             }
 
             mailSender.send(message);
+            emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.SMTP, EmailDeliveryStatus.SENT, null);
             log.info("✅ [SMTP ({}:{})] E-mail enviado com sucesso para: {}", config.smtpHost(), config.smtpPort(), to);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            if (throwUserError) {
+                emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.SMTP, EmailDeliveryStatus.FAILED, ie.getMessage());
+                throw new BusinessException("Envio SMTP interrompido.", HttpStatus.INTERNAL_SERVER_ERROR);
+            }
+            throw new IllegalStateException("Envio SMTP interrompido", ie);
         } catch (Exception ex) {
             if (throwUserError) {
+                emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.SMTP, EmailDeliveryStatus.FAILED, ex.getMessage());
                 throw new BusinessException("Falha no disparo SMTP (" + config.smtpHost() + "): " + ex.getMessage(), HttpStatus.BAD_REQUEST);
             }
             throw new IllegalStateException("Erro ao enviar e-mail via SMTP: " + ex.getMessage(), ex);
+        } finally {
+            if (acquired) {
+                smtpConcurrencyLimiter.release();
+            }
         }
+    }
+
+    private JavaMailSenderImpl getOrCreateSmtpSender(ResolvedEmailConfig config) {
+        String key = buildSmtpCacheKey(config);
+        CachedSmtpSender current = cachedSmtpSender.get();
+        if (current != null && Objects.equals(current.key(), key)) {
+            return current.sender();
+        }
+
+        JavaMailSenderImpl mailSender = new JavaMailSenderImpl();
+        mailSender.setHost(config.smtpHost());
+        mailSender.setPort(config.smtpPort());
+        mailSender.setUsername(config.smtpUsername());
+        mailSender.setPassword(config.smtpPassword());
+        mailSender.setDefaultEncoding(StandardCharsets.UTF_8.name());
+
+        Properties props = mailSender.getJavaMailProperties();
+        props.put("mail.transport.protocol", "smtp");
+        props.put("mail.smtp.auth", "true");
+        props.put("mail.smtp.connectiontimeout", "5000");
+        props.put("mail.smtp.timeout", "10000");
+        props.put("mail.smtp.writetimeout", "10000");
+
+        SmtpSecurityMode security = config.smtpSecurity();
+        if (security == SmtpSecurityMode.STARTTLS) {
+            props.put("mail.smtp.starttls.enable", "true");
+            props.put("mail.smtp.starttls.required", "true");
+        } else if (security == SmtpSecurityMode.SSL_TLS) {
+            props.put("mail.smtp.ssl.enable", "true");
+        }
+
+        cachedSmtpSender.set(new CachedSmtpSender(key, mailSender));
+        return mailSender;
+    }
+
+    private static String buildSmtpCacheKey(ResolvedEmailConfig config) {
+        return String.join("|",
+                Objects.toString(config.smtpHost(), ""),
+                String.valueOf(config.smtpPort()),
+                Objects.toString(config.smtpSecurity(), ""),
+                Objects.toString(config.smtpUsername(), ""),
+                String.valueOf(Objects.hashCode(config.smtpPassword()))
+        );
+    }
+
+    private ResolvedEmailConfig safeResolveConfig() {
+        try {
+            return emailSettingService.getResolvedConfig();
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    public static String inferTemplateType(String subject) {
+        if (subject == null || subject.isBlank()) {
+            return "CUSTOM_EMAIL";
+        }
+        String normalized = subject.toLowerCase(Locale.ROOT);
+        if (normalized.contains("teste de configuração") || normalized.contains("[teste]")) {
+            return "TEST_EMAIL";
+        }
+        if (normalized.contains("administrador") && normalized.contains("senha")) {
+            return "ADMIN_RESET_PASSWORD";
+        }
+        if (normalized.contains("redefinição de senha") || normalized.contains("redefinir senha")) {
+            return "RESET_PASSWORD";
+        }
+        if (normalized.contains("novo código")) {
+            return "EMAIL_VERIFICATION_RESEND";
+        }
+        if (normalized.contains("código de verificação")) {
+            return "EMAIL_VERIFICATION";
+        }
+        if (normalized.contains("confirmação de alteração")) {
+            return "CHANGE_CONTACT";
+        }
+        if (normalized.contains("bem-vindo") || normalized.contains("newsletter oficial")) {
+            return "NEWSLETTER_WELCOME";
+        }
+        if (subject.contains("📰") || normalized.contains("matéria")) {
+            return "NEWS_NEWSLETTER";
+        }
+        return "CUSTOM_EMAIL";
     }
 }

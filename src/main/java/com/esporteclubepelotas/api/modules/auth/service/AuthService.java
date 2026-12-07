@@ -1,7 +1,6 @@
 package com.esporteclubepelotas.api.modules.auth.service;
 
 import com.esporteclubepelotas.api.common.email.EmailService;
-import com.esporteclubepelotas.api.common.email.EmailTemplateHelper;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.exception.UnauthorizedException;
 import com.esporteclubepelotas.api.common.security.AuthTokenStateService;
@@ -10,6 +9,9 @@ import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.modules.auth.dto.*;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateDefaults;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateRenderer.RenderedEmail;
+import com.esporteclubepelotas.api.modules.emailtemplate.service.EmailTemplateService;
 import com.esporteclubepelotas.api.modules.membership.entity.EleventicketsMemberCache;
 import com.esporteclubepelotas.api.modules.membership.repository.EleventicketsMemberCacheRepository;
 import com.esporteclubepelotas.api.modules.role.entity.Role;
@@ -51,6 +53,7 @@ public class AuthService {
     private final AuthTokenStateService authTokenStateService;
     private final StorageService storageService;
     private final EmailService emailService;
+    private final EmailTemplateService emailTemplateService;
 
     @Value("${frontend.url:https://esporte-clube-pelotas-dev.vercel.app}")
     private String frontendUrl;
@@ -179,8 +182,12 @@ public class AuthService {
             savedUser = userRepository.save(savedUser);
         }
 
-        String emailHtml = EmailTemplateHelper.getVerificationEmail(code, false);
-        emailService.sendHtmlEmail(savedUser.getEmail(), "Seu código de verificação - E.C. Pelotas", emailHtml);
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_EMAIL_VERIFICATION,
+                java.util.Map.of("codigo", code, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(savedUser.getEmail(), rendered.subject(), rendered.html());
 
         return UserSummaryDto.fromEntity(savedUser);
     }
@@ -248,8 +255,12 @@ public class AuthService {
         user.setVerificationCodeExpires(Instant.now().plus(60, ChronoUnit.MINUTES));
         userRepository.save(user);
 
-        String emailHtml = EmailTemplateHelper.getVerificationEmail(code, true);
-        emailService.sendHtmlEmail(user.getEmail(), "Novo código de verificação - E.C. Pelotas", emailHtml);
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_EMAIL_VERIFICATION_RESEND,
+                java.util.Map.of("codigo", code, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(user.getEmail(), rendered.subject(), rendered.html());
     }
 
     @Transactional
@@ -274,8 +285,14 @@ public class AuthService {
         user.setResetPasswordExpires(Instant.now().plus(60, ChronoUnit.MINUTES));
         userRepository.save(user);
 
-        String emailHtml = EmailTemplateHelper.getResetPasswordEmail(frontendUrl, token);
-        emailService.sendHtmlEmail(user.getEmail(), "Redefinição de Senha - E.C. Pelotas", emailHtml);
+        String baseUrl = (frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl : "http://localhost:7999").replaceAll("/+$", "");
+        String resetUrl = baseUrl + "/reset-password?token=" + token;
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_RESET_PASSWORD,
+                java.util.Map.of("link_redefinicao", resetUrl, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(user.getEmail(), rendered.subject(), rendered.html());
     }
 
     @Transactional

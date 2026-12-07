@@ -6,4 +6,8 @@ public interface EmailService {
     default void sendHtmlEmailSync(String to, String subject, String htmlContent) {
         sendHtmlEmail(to, subject, htmlContent);
     }
+
+    default void sendHtmlEmailSync(String templateType, String to, String subject, String htmlContent) {
+        sendHtmlEmailSync(to, subject, htmlContent);
+    }
 }
