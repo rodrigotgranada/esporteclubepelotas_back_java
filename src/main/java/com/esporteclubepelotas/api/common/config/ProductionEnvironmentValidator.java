@@ -26,7 +26,7 @@ public class ProductionEnvironmentValidator {
     @Value("${firebase.credentials-base64}")
     private String firebaseCredentialsBase64;
 
-    @Value("${resend.api-key}")
+    @Value("${resend.api-key:}")
     private String resendApiKey;
 
     @Value("${frontend.url}")
@@ -52,7 +52,7 @@ public class ProductionEnvironmentValidator {
             errors.add("FIREBASE_CREDENTIALS_BASE64 ausente ou vazio");
         }
         if (resendApiKey == null || resendApiKey.isBlank() || resendApiKey.trim().startsWith("mock")) {
-            errors.add("RESEND_API_KEY ausente ou inválida");
+            log.info("ℹ️ [Prod Validator] RESEND_API_KEY ausente no .env; disparos dependerão da configuração salva no Painel de Gestão (E-mail).");
         }
         if (frontendUrl == null || frontendUrl.isBlank()) {
             errors.add("FRONTEND_URL ausente ou vazio");
