@@ -1,5 +1,6 @@
 package com.esporteclubepelotas.api.modules.promotion.entity;
 
+import com.esporteclubepelotas.api.modules.promotion.model.PromotionClickMode;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -31,6 +32,15 @@ public class Promotion {
 
     @Column(name = "button_label", length = 80)
     private String buttonLabel;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "click_mode", nullable = false, length = 20)
+    @Builder.Default
+    private PromotionClickMode clickMode = PromotionClickMode.BUTTON_ONLY;
+
+    @Column(name = "show_button", nullable = false)
+    @Builder.Default
+    private boolean showButton = true;
 
     @Column(name = "is_active", nullable = false)
     @Builder.Default

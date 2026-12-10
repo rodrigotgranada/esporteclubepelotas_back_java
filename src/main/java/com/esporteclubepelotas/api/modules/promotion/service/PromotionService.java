@@ -9,6 +9,7 @@ import com.esporteclubepelotas.api.modules.promotion.dto.CreatePromotionDto;
 import com.esporteclubepelotas.api.modules.promotion.dto.PromotionDto;
 import com.esporteclubepelotas.api.modules.promotion.dto.UpdatePromotionDto;
 import com.esporteclubepelotas.api.modules.promotion.entity.Promotion;
+import com.esporteclubepelotas.api.modules.promotion.model.PromotionClickMode;
 import com.esporteclubepelotas.api.modules.promotion.repository.PromotionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,11 +80,18 @@ public class PromotionService {
             promotionRepository.deactivateOthers(null);
         }
 
+        PromotionClickMode clickMode = dto.getClickMode() != null
+                ? dto.getClickMode()
+                : PromotionClickMode.BUTTON_ONLY;
+        boolean showButton = resolveShowButton(clickMode, dto.getShowButton());
+
         Promotion promo = Promotion.builder()
                 .title(dto.getTitle().trim())
                 .imageUrl(cleanImage)
                 .targetUrl(sanitizeTargetUrl(dto.getTargetUrl()))
                 .buttonLabel(trimOrNull(dto.getButtonLabel()))
+                .clickMode(clickMode)
+                .showButton(showButton)
                 .isActive(activate)
                 .isDeleted(false)
                 .createdById(actorId)
@@ -117,6 +125,17 @@ public class PromotionService {
         }
         if (dto.getButtonLabel() != null) {
             promo.setButtonLabel(trimOrNull(dto.getButtonLabel()));
+        }
+        if (dto.getClickMode() != null) {
+            promo.setClickMode(dto.getClickMode());
+        }
+        PromotionClickMode effectiveMode = promo.getClickMode() != null
+                ? promo.getClickMode()
+                : PromotionClickMode.BUTTON_ONLY;
+        if (effectiveMode == PromotionClickMode.BUTTON_ONLY) {
+            promo.setShowButton(true);
+        } else if (dto.getShowButton() != null) {
+            promo.setShowButton(dto.getShowButton());
         }
         if (dto.getIsActive() != null) {
             if (dto.getIsActive()) {
@@ -156,6 +175,13 @@ public class PromotionService {
         promotionRepository.save(promo);
         log.info("Promoção excluída (soft-delete): id={}, por usuário={}", id, actorId);
         webSocketHandler.broadcastAfterCommit("promotions", "DELETED", id.toString());
+    }
+
+    private static boolean resolveShowButton(PromotionClickMode mode, Boolean requestedShowButton) {
+        if (mode == PromotionClickMode.BUTTON_ONLY) {
+            return true;
+        }
+        return requestedShowButton == null || requestedShowButton;
     }
 
     private Promotion findActiveRecord(UUID id) {

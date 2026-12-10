@@ -2,6 +2,7 @@ package com.esporteclubepelotas.api;
 
 import com.esporteclubepelotas.api.modules.auth.dto.LoginRequestDto;
 import com.esporteclubepelotas.api.modules.promotion.dto.CreatePromotionDto;
+import com.esporteclubepelotas.api.modules.promotion.model.PromotionClickMode;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -81,12 +82,14 @@ public class PromotionIntegrationTest {
                 .andExpect(jsonPath("$.id").value(id1))
                 .andExpect(jsonPath("$.title").value("Feirão Sócio Áureo-Cerúleo"));
 
-        // 4. Criar Promoção 2 ativa deve desativar Promoção 1 automaticamente
+        // 4. Criar Promoção 2 ativa (FULL_IMAGE sem botão) deve desativar Promoção 1 automaticamente
         CreatePromotionDto promo2 = CreatePromotionDto.builder()
                 .title("Camisa Oficial 2026 em Promoção")
                 .imageUrl("https://images.unsplash.com/photo-1574629810360-7efbbe195018")
                 .targetUrl("/loja")
                 .buttonLabel("Garantir Manto")
+                .clickMode(PromotionClickMode.FULL_IMAGE)
+                .showButton(false)
                 .isActive(true)
                 .build();
 
@@ -96,6 +99,8 @@ public class PromotionIntegrationTest {
                         .content(objectMapper.writeValueAsString(promo2)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.isActive").value(true))
+                .andExpect(jsonPath("$.clickMode").value("FULL_IMAGE"))
+                .andExpect(jsonPath("$.showButton").value(false))
                 .andReturn();
         String id2 = objectMapper.readTree(res2.getResponse().getContentAsString()).get("id").asText();
 
@@ -106,7 +111,9 @@ public class PromotionIntegrationTest {
 
         mockMvc.perform(get("/promotions/public/active"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(id2));
+                .andExpect(jsonPath("$.id").value(id2))
+                .andExpect(jsonPath("$.clickMode").value("FULL_IMAGE"))
+                .andExpect(jsonPath("$.showButton").value(false));
 
         // 5. Reativar Promoção 1 via PATCH status desativa Promoção 2
         mockMvc.perform(patch("/admin/promotions/" + id1 + "/status")

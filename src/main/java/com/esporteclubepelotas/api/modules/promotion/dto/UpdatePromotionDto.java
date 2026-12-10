@@ -1,5 +1,6 @@
 package com.esporteclubepelotas.api.modules.promotion.dto;
 
+import com.esporteclubepelotas.api.modules.promotion.model.PromotionClickMode;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -24,6 +25,10 @@ public class UpdatePromotionDto {
 
     @Size(max = 80, message = "O texto do botão deve ter no máximo 80 caracteres.")
     private String buttonLabel;
+
+    private PromotionClickMode clickMode;
+
+    private Boolean showButton;
 
     private Boolean isActive;
 }
