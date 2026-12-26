@@ -2,7 +2,9 @@ package com.esporteclubepelotas.api.modules.auth.service;
 
 import com.esporteclubepelotas.api.common.email.EmailService;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
+import com.esporteclubepelotas.api.common.exception.ForbiddenException;
 import com.esporteclubepelotas.api.common.exception.UnauthorizedException;
+import com.esporteclubepelotas.api.modules.setting.service.SettingService;
 import com.esporteclubepelotas.api.common.security.AuthTokenStateService;
 import com.esporteclubepelotas.api.common.security.JwtTokenProvider;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
@@ -54,6 +56,7 @@ public class AuthService {
     private final StorageService storageService;
     private final EmailService emailService;
     private final EmailTemplateService emailTemplateService;
+    private final SettingService settingService;
 
     @Value("${frontend.url:https://esporte-clube-pelotas-dev.vercel.app}")
     private String frontendUrl;
@@ -90,6 +93,15 @@ public class AuthService {
         UserLockoutHelper.resetLoginAttempts(user);
         userRepository.save(user);
 
+        UserPrincipal principal = toPrincipal(user);
+        boolean publicAuthEnabled = isPublicAuthEnabled();
+        if (!publicAuthEnabled && !request.isAdminPortal()) {
+            throw new ForbiddenException("O acesso público de torcedores está desativado. Colaboradores da gestão devem acessar via /adm/login.");
+        }
+        if ((request.isAdminPortal() || !publicAuthEnabled) && !principal.isCanAccessAdmin()) {
+            throw new ForbiddenException("Acesso restrito a usuários autorizados do painel de gestão.");
+        }
+
         // Usuários com e-mail ainda não verificado seguem para /verify-email sem receber JWT privilegiado
         if (user.getStatus() == UserStatus.PENDING || !user.isEmailVerified()) {
             return AuthResponseDto.builder()
@@ -99,7 +111,6 @@ public class AuthService {
                     .build();
         }
 
-        UserPrincipal principal = toPrincipal(user);
         String accessToken = jwtTokenProvider.generateAccessToken(principal);
         String refreshToken = jwtTokenProvider.generateRefreshToken(principal);
 
@@ -112,6 +123,10 @@ public class AuthService {
 
     @Transactional
     public UserSummaryDto register(CreateUserDto dto, MultipartFile avatar) {
+        if (!isPublicAuthEnabled()) {
+            throw new ForbiddenException("O cadastro público de torcedores está desativado no momento.");
+        }
+
         String cleanEmail = dto.getEmail().trim().toLowerCase();
         String cleanCpf = dto.getCpf().replaceAll("[^0-9]", "");
 
@@ -200,6 +215,10 @@ public class AuthService {
         User user = userRepository.findByEmail(cleanEmail)
                 .orElseThrow(() -> new BusinessException("Usuário não encontrado"));
 
+        if (!isPublicAuthEnabled() && !hasManagementAccess(user)) {
+            throw new ForbiddenException("O acesso público de torcedores está desativado no momento.");
+        }
+
         if (user.getStatus() == UserStatus.ACTIVE && user.isEmailVerified()) {
             throw new BusinessException("Usuário já está com e-mail verificado");
         }
@@ -242,7 +261,7 @@ public class AuthService {
         }
 
         User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
-        if (user == null) {
+        if (user == null || (!isPublicAuthEnabled() && !hasManagementAccess(user))) {
             return;
         }
 
@@ -276,7 +295,7 @@ public class AuthService {
             user = userRepository.findByEmail(identifier.toLowerCase()).orElse(null);
         }
 
-        if (user == null) {
+        if (user == null || (!isPublicAuthEnabled() && !hasManagementAccess(user))) {
             return;
         }
 
@@ -299,6 +318,10 @@ public class AuthService {
     public void resetPassword(ResetPasswordRequestDto dto) {
         User user = userRepository.findByResetPasswordToken(dto.getToken().trim())
                 .orElseThrow(() -> new BusinessException("Token de redefinição inválido ou expirado"));
+
+        if (!isPublicAuthEnabled() && !hasManagementAccess(user)) {
+            throw new ForbiddenException("O acesso público de torcedores está desativado no momento.");
+        }
 
         if (user.getResetPasswordExpires() != null && Instant.now().isAfter(user.getResetPasswordExpires())) {
             throw new BusinessException("Token de redefinição expirado");
@@ -346,6 +369,10 @@ public class AuthService {
         }
 
         UserPrincipal principal = toPrincipal(user);
+        if (!isPublicAuthEnabled() && !principal.isCanAccessAdmin()) {
+            throw new ForbiddenException("O acesso público de torcedores foi desativado.");
+        }
+
         String accessToken = jwtTokenProvider.generateAccessToken(principal);
         String newRefreshToken = jwtTokenProvider.generateRefreshToken(principal);
 
@@ -379,6 +406,15 @@ public class AuthService {
         authTokenStateService.evictUserTokenState(user.getId());
 
         return UserSummaryDto.fromEntity(user);
+    }
+
+    private boolean isPublicAuthEnabled() {
+        var settings = settingService.getSettings();
+        return settings == null || settings.getPublicAuthEnabled() == null || settings.getPublicAuthEnabled();
+    }
+
+    private boolean hasManagementAccess(User user) {
+        return user != null && user.getEffectiveRoles().stream().anyMatch(Role::isCanAccessAdmin);
     }
 
     private UserPrincipal toPrincipal(User user) {

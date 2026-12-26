@@ -121,6 +121,7 @@ public class SettingService {
                     throw new BusinessException("Informe o link da loja contratada para ativar o redirecionamento.", HttpStatus.BAD_REQUEST);
                 }
                 if (dto.getNewsletterIsActive() != null) setting.setNewsletterIsActive(dto.getNewsletterIsActive());
+                if (dto.getPublicAuthEnabled() != null) setting.setPublicAuthEnabled(dto.getPublicAuthEnabled());
 
                 applyDeveloperCreditUpdates(setting, dto);
             }
@@ -139,7 +140,10 @@ public class SettingService {
 
             Setting saved = settingRepository.save(setting);
             webSocketHandler.broadcastAfterCommit("settings", "UPDATED", "global");
-            frontendRevalidationService.revalidateAfterCommit(List.of("settings"), List.of("/", "/loja"));
+            frontendRevalidationService.revalidateAfterCommit(
+                    List.of("settings"),
+                    List.of("/", "/loja", "/login", "/adm/login", "/register")
+            );
             return SettingResponseDto.fromEntity(saved);
         });
     }
@@ -302,6 +306,7 @@ public class SettingService {
                 || dto.getYouthPillars() != null
                 || dto.getYouthTryouts() != null
                 || dto.getNewsletterIsActive() != null
+                || dto.getPublicAuthEnabled() != null
                 || dto.getDeveloperCreditEnabled() != null
                 || dto.getDeveloperCreditName() != null
                 || dto.getDeveloperCreditUrl() != null;

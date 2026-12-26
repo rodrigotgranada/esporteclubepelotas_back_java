@@ -35,6 +35,7 @@ public class SettingUpdateDto {
     private String storeExternalUrl;
     private Boolean storeIsOnlineActive;
     private Boolean newsletterIsActive;
+    private Boolean publicAuthEnabled;
     private Boolean developerCreditEnabled;
 
     @Size(max = 120, message = "O nome de exibição do desenvolvedor deve ter no máximo 120 caracteres.")

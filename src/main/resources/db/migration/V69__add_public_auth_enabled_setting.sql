@@ -1,0 +1,2 @@
+ALTER TABLE settings
+    ADD COLUMN IF NOT EXISTS public_auth_enabled BOOLEAN NOT NULL DEFAULT TRUE;

@@ -111,6 +111,10 @@ public class Setting {
     private Boolean newsletterIsActive = true;
 
     @Builder.Default
+    @Column(name = "public_auth_enabled", nullable = false)
+    private Boolean publicAuthEnabled = true;
+
+    @Builder.Default
     @Column(name = "developer_credit_enabled", nullable = false)
     private Boolean developerCreditEnabled = false;
 
