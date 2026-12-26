@@ -1,6 +1,7 @@
 package com.esporteclubepelotas.api.modules.football.service;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
+import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.modules.football.dto.*;
 import com.esporteclubepelotas.api.modules.football.entity.*;
@@ -322,11 +323,18 @@ public class SquadsAdminService {
         String fileName = "cover-" + System.currentTimeMillis() + "." + ext;
         String folder = "squads/" + id;
 
-        String coverUrl = storageService.uploadFile(file, folder, fileName);
+        String coverUrl = MediaUploadSanitizer.uploadAndVerify(
+                file,
+                folder,
+                fileName,
+                MediaUploadSanitizer.MediaKind.IMAGE,
+                storageService,
+                "Falha ao enviar capa do elenco."
+        );
         squad.setCoverUrl(coverUrl);
         squadRepository.save(squad);
 
-        return Map.of("coverUrl", coverUrl);
+        return Map.of("url", coverUrl, "coverUrl", coverUrl);
     }
 
     public Map<String, String> uploadStandaloneCover(MultipartFile file, String folderId) {
@@ -338,7 +346,14 @@ public class SquadsAdminService {
         String fileName = "cover-" + System.currentTimeMillis() + "." + ext;
         String folder = "squads/" + targetFolder;
 
-        String coverUrl = storageService.uploadFile(file, folder, fileName);
+        String coverUrl = MediaUploadSanitizer.uploadAndVerify(
+                file,
+                folder,
+                fileName,
+                MediaUploadSanitizer.MediaKind.IMAGE,
+                storageService,
+                "Falha ao enviar capa do elenco."
+        );
         return Map.of("url", coverUrl, "coverUrl", coverUrl);
     }
 
