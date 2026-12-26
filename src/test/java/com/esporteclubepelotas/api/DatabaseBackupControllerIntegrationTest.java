@@ -15,7 +15,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -81,5 +83,14 @@ class DatabaseBackupControllerIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"targetEmail\":\"admin@esporteclubepelotas.com.br\"}"))
                 .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/admin/database-backup/config")
+                        .header("Authorization", editorToken))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(get("/admin/database-backup/config")
+                        .header("Authorization", ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.defaultTargetEmail").value("admin@esporteclubepelotas.com.br"));
     }
 }

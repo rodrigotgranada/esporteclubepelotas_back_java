@@ -35,6 +35,8 @@ import java.util.Properties;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Primary
@@ -197,8 +199,9 @@ public class ResendEmailService implements EmailService {
                     config.envFallback() ? " ENV" : "", to);
         } catch (Exception ex) {
             if (throwUserError) {
-                emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.RESEND, EmailDeliveryStatus.FAILED, ex.getMessage());
-                throw new BusinessException("Falha no disparo via Resend: " + ex.getMessage(), HttpStatus.BAD_REQUEST);
+                String friendlyMessage = formatResendErrorMessage(ex);
+                emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.RESEND, EmailDeliveryStatus.FAILED, friendlyMessage);
+                throw new BusinessException(friendlyMessage, HttpStatus.BAD_REQUEST);
             }
             throw ex;
         }
@@ -249,8 +252,9 @@ public class ResendEmailService implements EmailService {
             throw new IllegalStateException("Envio SMTP interrompido", ie);
         } catch (Exception ex) {
             if (throwUserError) {
-                emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.SMTP, EmailDeliveryStatus.FAILED, ex.getMessage());
-                throw new BusinessException("Falha no disparo SMTP (" + config.smtpHost() + "): " + ex.getMessage(), HttpStatus.BAD_REQUEST);
+                String friendlyMessage = formatSmtpErrorMessage(config.smtpHost(), ex);
+                emailDeliveryLogService.record(templateType, to, subject, EmailProviderType.SMTP, EmailDeliveryStatus.FAILED, friendlyMessage);
+                throw new BusinessException(friendlyMessage, HttpStatus.BAD_REQUEST);
             }
             throw new IllegalStateException("Erro ao enviar e-mail via SMTP: " + ex.getMessage(), ex);
         } finally {
@@ -309,6 +313,63 @@ public class ResendEmailService implements EmailService {
         } catch (Exception ex) {
             return null;
         }
+    }
+
+    private static final Pattern RESEND_JSON_MESSAGE_PATTERN =
+            Pattern.compile("\"message\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern RESEND_ALLOWED_EMAIL_PATTERN =
+            Pattern.compile("\\(([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,})\\)");
+
+    static String formatResendErrorMessage(Exception ex) {
+        String raw = ex != null && ex.getMessage() != null ? ex.getMessage() : "";
+        String extracted = raw;
+        Matcher jsonMatcher = RESEND_JSON_MESSAGE_PATTERN.matcher(raw);
+        if (jsonMatcher.find()) {
+            extracted = jsonMatcher.group(1);
+        }
+
+        String normalized = extracted.toLowerCase(Locale.ROOT);
+        if (normalized.contains("only send testing emails to your own email address")
+                || normalized.contains("onboarding@resend.dev")) {
+            Matcher emailMatcher = RESEND_ALLOWED_EMAIL_PATTERN.matcher(extracted);
+            String ownerHint = emailMatcher.find()
+                    ? " (" + emailMatcher.group(1) + ")"
+                    : "";
+            return "O Resend está em modo de testes (remetente onboarding@resend.dev) e só permite envios para o e-mail dono da conta"
+                    + ownerHint
+                    + ". Utilize esse e-mail como destino ou verifique o domínio oficial no Resend / configure um SMTP na aba 'E-mail & Disparos'.";
+        }
+
+        if (normalized.contains("verify a domain") || normalized.contains("domain is not verified")) {
+            return "O domínio do remetente ainda não está verificado no Resend. Valide o domínio oficial no painel do Resend ou configure um servidor SMTP na aba 'E-mail & Disparos'.";
+        }
+
+        if (normalized.contains("api key is invalid") || raw.contains("401")) {
+            return "Chave de API do Resend inválida ou expirada. Revise a credencial na aba 'E-mail & Disparos'.";
+        }
+
+        String clean = extracted.replaceAll("\\s+", " ").trim();
+        if (clean.isBlank()) {
+            return "Não foi possível enviar o e-mail via Resend. Verifique as configurações na aba 'E-mail & Disparos'.";
+        }
+        return "Falha no disparo via Resend: " + clean;
+    }
+
+    static String formatSmtpErrorMessage(String host, Exception ex) {
+        String raw = ex != null && ex.getMessage() != null ? ex.getMessage() : "";
+        String normalized = raw.toLowerCase(Locale.ROOT);
+        String targetHost = host != null && !host.isBlank() ? host : "SMTP";
+
+        if (normalized.contains("authentication failed") || normalized.contains("535")) {
+            return "Falha de autenticação no servidor SMTP (" + targetHost + "). Confira usuário e senha de aplicativo na aba 'E-mail & Disparos'.";
+        }
+        if (normalized.contains("connect timed out") || normalized.contains("could not connect")) {
+            return "Não foi possível conectar ao servidor SMTP (" + targetHost + "). Verifique host, porta e modo TLS/SSL na aba 'E-mail & Disparos'.";
+        }
+        if (raw.isBlank()) {
+            return "Falha no disparo via servidor SMTP (" + targetHost + ").";
+        }
+        return "Falha no disparo via servidor SMTP (" + targetHost + "): " + raw;
     }
 
     public static String inferTemplateType(String subject) {

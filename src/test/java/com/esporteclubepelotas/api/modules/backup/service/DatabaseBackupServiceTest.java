@@ -54,4 +54,23 @@ class DatabaseBackupServiceTest {
                 () -> DatabaseBackupService.validateAttachmentSize(DatabaseBackupService.MAX_ATTACHMENT_BYTES + 1)
         );
     }
+
+    @Test
+    void resolveDefaultTargetEmail_prioritizesConfiguredBackupEmailOverOwnerEmail() {
+        assertEquals(
+                "esporteclubepelotasadmin@gmail.com",
+                DatabaseBackupService.resolveDefaultTargetEmail(
+                        "esporteclubepelotasadmin@gmail.com",
+                        "rtgranada@gmail.com"
+                )
+        );
+
+        assertEquals(
+                "rtgranada@gmail.com",
+                DatabaseBackupService.resolveDefaultTargetEmail(
+                        "",
+                        "rtgranada@gmail.com"
+                )
+        );
+    }
 }

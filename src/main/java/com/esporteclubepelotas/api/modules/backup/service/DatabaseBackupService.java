@@ -3,6 +3,7 @@ package com.esporteclubepelotas.api.modules.backup.service;
 import com.esporteclubepelotas.api.common.email.EmailService;
 import com.esporteclubepelotas.api.common.email.EmailService.EmailAttachment;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
+import com.esporteclubepelotas.api.modules.backup.dto.DatabaseBackupConfigDto;
 import com.esporteclubepelotas.api.modules.backup.dto.DatabaseBackupResponseDto;
 import com.esporteclubepelotas.api.modules.emailsetting.model.EmailProviderType;
 import com.esporteclubepelotas.api.modules.emailsetting.service.EmailSettingService;
@@ -53,6 +54,38 @@ public class DatabaseBackupService {
 
     @Value("${app.backup.pg-dump-bin:pg_dump}")
     private String pgDumpBin;
+
+    @Value("${app.backup.email-to:}")
+    private String configuredBackupEmailTo;
+
+    public DatabaseBackupConfigDto getBackupConfig(String authenticatedEmail) {
+        var resolvedConfig = emailSettingService.getResolvedConfig();
+        String provider = resolvedConfig != null && resolvedConfig.provider() != null
+                ? resolvedConfig.provider().name()
+                : EmailProviderType.MOCK.name();
+        String fromEmail = resolvedConfig != null && resolvedConfig.fromEmail() != null
+                ? resolvedConfig.fromEmail().trim()
+                : "";
+        boolean onboardingMode = EmailProviderType.RESEND.name().equals(provider)
+                && fromEmail.toLowerCase(Locale.ROOT).endsWith("@resend.dev");
+
+        String defaultTarget = resolveDefaultTargetEmail(configuredBackupEmailTo, authenticatedEmail);
+        return DatabaseBackupConfigDto.builder()
+                .defaultTargetEmail(defaultTarget)
+                .provider(provider)
+                .onboardingMode(onboardingMode)
+                .build();
+    }
+
+    static String resolveDefaultTargetEmail(
+            String configuredEmailTo,
+            String authenticatedEmail
+    ) {
+        if (configuredEmailTo != null && !configuredEmailTo.isBlank()) {
+            return configuredEmailTo.trim().toLowerCase(Locale.ROOT);
+        }
+        return authenticatedEmail != null ? authenticatedEmail.trim().toLowerCase(Locale.ROOT) : "";
+    }
 
     public DatabaseBackupResponseDto generateAndSendBackup(String targetEmail) {
         String recipient = targetEmail != null ? targetEmail.trim().toLowerCase(Locale.ROOT) : "";
