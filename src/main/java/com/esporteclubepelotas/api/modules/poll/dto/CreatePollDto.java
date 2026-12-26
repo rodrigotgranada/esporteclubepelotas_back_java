@@ -25,6 +25,9 @@ public class CreatePollDto {
     private boolean onlyMembers = true;
 
     @Builder.Default
+    private boolean requireIdentification = false;
+
+    @Builder.Default
     private boolean active = true;
 
     private Instant startsAt;

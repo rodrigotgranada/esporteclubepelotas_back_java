@@ -29,11 +29,20 @@ public class PollVote {
     @Column(name = "option_id", nullable = false)
     private UUID optionId;
 
-    @Column(name = "user_id", nullable = false, length = 36)
+    @Column(name = "user_id", length = 36)
     private String userId;
 
     @Column(name = "user_role", nullable = false, length = 50)
     private String userRole;
+
+    @Column(name = "voter_name", length = 120)
+    private String voterName;
+
+    @Column(name = "voter_token_hash", length = 64)
+    private String voterTokenHash;
+
+    @Column(name = "voter_ip_hash", length = 64)
+    private String voterIpHash;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
