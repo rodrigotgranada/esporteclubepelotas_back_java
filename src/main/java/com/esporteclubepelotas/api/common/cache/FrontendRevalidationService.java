@@ -26,6 +26,9 @@ public class FrontendRevalidationService {
     @Value("${frontend.url:}")
     private String frontendUrl;
 
+    @Value("${app.frontend.revalidate-url:}")
+    private String revalidateFrontendUrl;
+
     @Value("${app.frontend.revalidate-secret:}")
     private String revalidateSecret;
 
@@ -37,12 +40,13 @@ public class FrontendRevalidationService {
     }
 
     public void revalidateAfterCommit(List<String> tags, List<String> paths) {
-        if (frontendUrl == null || frontendUrl.isBlank()
+        String targetBaseUrl = resolveTargetBaseUrl();
+        if (targetBaseUrl == null
                 || revalidateSecret == null || revalidateSecret.isBlank()) {
             return;
         }
 
-        Runnable task = () -> dispatchAsync(tags, paths);
+        Runnable task = () -> dispatchAsync(targetBaseUrl, tags, paths);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -55,9 +59,18 @@ public class FrontendRevalidationService {
         }
     }
 
-    private void dispatchAsync(List<String> tags, List<String> paths) {
+    String resolveTargetBaseUrl() {
+        String candidate = (revalidateFrontendUrl != null && !revalidateFrontendUrl.isBlank())
+                ? revalidateFrontendUrl
+                : frontendUrl;
+        if (candidate == null || candidate.isBlank()) {
+            return null;
+        }
+        return candidate.trim().replaceAll("/+$", "");
+    }
+
+    private void dispatchAsync(String baseUrl, List<String> tags, List<String> paths) {
         try {
-            String baseUrl = frontendUrl.trim().replaceAll("/+$", "");
             String payload = objectMapper.writeValueAsString(Map.of(
                     "tags", tags != null ? tags : List.of(),
                     "paths", paths != null ? paths : List.of()

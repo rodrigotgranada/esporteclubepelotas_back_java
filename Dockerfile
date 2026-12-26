@@ -27,8 +27,10 @@ WORKDIR /app
 # Instala curl para HEALTHCHECK nativo do container
 RUN apk add --no-cache curl
 
-# Cria usuário não-root para segurança
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+# Cria usuário não-root e pasta de uploads persistente com permissão de escrita
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
+    && mkdir -p /app/uploads \
+    && chown -R appuser:appgroup /app /app/uploads
 USER appuser
 
 # Copia o artefato compilado do estágio anterior

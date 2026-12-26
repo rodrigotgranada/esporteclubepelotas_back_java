@@ -108,6 +108,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/newsletter/unsubscribe").permitAll()
                         .requestMatchers(HttpMethod.GET, "/polls/active", "/polls/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/promotions/public", "/promotions/public/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/search").permitAll()
 
                         // 5. Todas as rotas administrativas e modificacoes exigem autenticacao
