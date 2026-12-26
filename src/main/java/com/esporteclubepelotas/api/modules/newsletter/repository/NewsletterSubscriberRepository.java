@@ -22,4 +22,6 @@ public interface NewsletterSubscriberRepository extends JpaRepository<Newsletter
     Page<NewsletterSubscriber> findAllByOrderByCreatedAtDesc(Pageable pageable);
 
     List<NewsletterSubscriber> findByActiveTrue();
+
+    long countByActiveTrue();
 }

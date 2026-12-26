@@ -12,5 +12,7 @@ import java.util.UUID;
 public interface TimelineEventRepository extends JpaRepository<TimelineEvent, UUID>, JpaSpecificationExecutor<TimelineEvent> {
 
     List<TimelineEvent> findByIsActiveTrueOrderByYearAscDisplayOrderAscCreatedAtAsc();
+
+    long countByIsActiveTrue();
 }
 

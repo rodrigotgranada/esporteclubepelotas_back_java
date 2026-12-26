@@ -177,4 +177,13 @@ public interface NewsArticleRepository extends JpaRepository<NewsArticle, UUID>,
             @Param("allowFemale") boolean allowFemale,
             Pageable pageable
     );
+
+    @EntityGraph(attributePaths = {"category"})
+    @Query("SELECT a FROM NewsArticle a WHERE a.isActive = true AND a.status = 'PUBLISHED' ORDER BY a.viewsCount DESC, a.publishedAt DESC")
+    List<NewsArticle> findTopReadPublished(Pageable pageable);
+
+    long countByIsActiveTrueAndStatus(NewsStatus status);
+
+    @Query("SELECT COALESCE(SUM(a.viewsCount), 0) FROM NewsArticle a WHERE a.isActive = true")
+    long sumActiveViewsCount();
 }

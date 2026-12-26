@@ -1,6 +1,7 @@
 package com.esporteclubepelotas.api.modules.football.repository;
 
 import com.esporteclubepelotas.api.modules.football.entity.Athlete;
+import com.esporteclubepelotas.api.modules.football.entity.AthleteGender;
 import com.esporteclubepelotas.api.modules.football.entity.AthleteType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -46,4 +47,10 @@ public interface AthleteRepository extends JpaRepository<Athlete, UUID>, JpaSpec
             @Param("allowFemale") boolean allowFemale,
             Pageable pageable
     );
+
+    long countByIsActiveTrue();
+
+    long countByIsActiveTrueAndAthleteType(AthleteType athleteType);
+
+    long countByIsActiveTrueAndGender(AthleteGender gender);
 }
