@@ -300,5 +300,45 @@ public class UserAndAuthIntegrationTest {
                     .andExpect(jsonPath("$.publicAuthEnabled").value(true));
         }
     }
+
+    @Test
+    @DisplayName("Deve persistir e retornar flags isWhatsapp e isPrimary em phones e addresses de usuário")
+    void testPersistPhoneAndAddressBooleanFlags() throws Exception {
+        String ownerToken = obtainToken("admin@esporteclubepelotas.com.br", "admin123");
+        User targetUser = userRepository.findByEmail("editor@esporteclubepelotas.com.br").orElseThrow();
+
+        String payload = objectMapper.writeValueAsString(Map.of(
+                "phones", java.util.List.of(Map.of(
+                        "number", "53999429996",
+                        "isWhatsapp", true,
+                        "isPrimary", true
+                )),
+                "addresses", java.util.List.of(Map.of(
+                        "zipCode", "96015140",
+                        "street", "Av. Bento Gonçalves",
+                        "number", "1908",
+                        "neighborhood", "Centro",
+                        "city", "Pelotas",
+                        "state", "RS",
+                        "isPrimary", true
+                ))
+        ));
+
+        mockMvc.perform(patch("/users/admin/" + targetUser.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phones[0].isWhatsapp").value(true))
+                .andExpect(jsonPath("$.phones[0].isPrimary").value(true))
+                .andExpect(jsonPath("$.addresses[0].isPrimary").value(true));
+
+        mockMvc.perform(get("/users/" + targetUser.getId())
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phones[0].isWhatsapp").value(true))
+                .andExpect(jsonPath("$.phones[0].isPrimary").value(true))
+                .andExpect(jsonPath("$.addresses[0].isPrimary").value(true));
+    }
 }
 

@@ -1,6 +1,8 @@
 package com.esporteclubepelotas.api.modules.user.entity;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -21,7 +23,9 @@ public class AddressItem implements Serializable {
     private String neighborhood;
     private String city;
     private String state;
+
     @Builder.Default
+    @JsonProperty("isPrimary")
+    @JsonAlias({"primary"})
     private boolean isPrimary = false;
 }
-
