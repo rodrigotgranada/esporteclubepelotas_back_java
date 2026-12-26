@@ -85,4 +85,8 @@ public interface UserRepository extends JpaRepository<User, String>, JpaSpecific
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE User u SET u.tokenVersion = u.tokenVersion + 1 WHERE u.id IN :userIds")
     int incrementTokenVersionByUserIds(@Param("userIds") Collection<String> userIds);
+
+    long countByIsActiveTrueAndStatus(UserStatus status);
+
+    long countByStatus(UserStatus status);
 }

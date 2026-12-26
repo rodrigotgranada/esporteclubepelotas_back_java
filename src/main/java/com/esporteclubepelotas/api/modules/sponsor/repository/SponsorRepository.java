@@ -87,4 +87,6 @@ public interface SponsorRepository extends JpaRepository<Sponsor, UUID>, JpaSpec
     @Modifying
     @Query("UPDATE Sponsor s SET s.clicksCount = s.clicksCount + 1 WHERE s.id = :id AND s.deletedAt IS NULL")
     void incrementClicksCount(@Param("id") UUID id);
+
+    long countByActiveTrueAndDeletedAtIsNull();
 }

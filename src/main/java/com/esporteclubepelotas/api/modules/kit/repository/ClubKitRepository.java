@@ -36,4 +36,6 @@ public interface ClubKitRepository extends JpaRepository<ClubKit, UUID> {
 
     @Query("SELECT DISTINCT k.competition FROM ClubKit k WHERE k.deletedAt IS NULL ORDER BY k.competition ASC")
     List<String> findAllDistinctCompetitions();
+
+    long countByIsActiveTrueAndDeletedAtIsNull();
 }

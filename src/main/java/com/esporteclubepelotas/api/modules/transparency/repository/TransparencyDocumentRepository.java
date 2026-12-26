@@ -26,5 +26,7 @@ public interface TransparencyDocumentRepository extends JpaRepository<Transparen
             " LOWER(d.category) LIKE :pattern ESCAPE '!'" +
             ") ORDER BY d.year DESC, d.createdAt DESC")
     List<TransparencyDocument> searchPublished(@Param("pattern") String pattern, Pageable pageable);
+
+    long countByPublishedTrue();
 }
 

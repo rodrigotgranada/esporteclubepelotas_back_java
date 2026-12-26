@@ -65,5 +65,7 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
             " LOWER(m.stadiumName) LIKE :pattern ESCAPE '!'" +
             ") ORDER BY m.matchDate DESC")
     List<Match> searchPublicMatches(@Param("pattern") String pattern, Pageable pageable);
+
+    long countByDeletedAtIsNull();
 }
 

@@ -20,5 +20,7 @@ public interface ChampionshipRepository extends JpaRepository<Championship, UUID
 
     @Query("SELECT c FROM Championship c WHERE c.id = :id AND c.deletedAt IS NULL")
     Optional<Championship> findActiveById(UUID id);
+
+    long countByDeletedAtIsNullAndIsActiveTrue();
 }
 

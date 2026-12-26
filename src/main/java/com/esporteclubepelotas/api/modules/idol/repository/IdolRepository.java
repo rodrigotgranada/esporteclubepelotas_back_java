@@ -67,4 +67,6 @@ public interface IdolRepository extends JpaRepository<Idol, String>, JpaSpecific
             @Param("id") String id,
             Pageable pageable
     );
+
+    long countByIsActiveTrue();
 }

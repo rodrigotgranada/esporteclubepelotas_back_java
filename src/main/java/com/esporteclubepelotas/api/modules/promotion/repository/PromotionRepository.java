@@ -21,4 +21,6 @@ public interface PromotionRepository extends JpaRepository<Promotion, UUID> {
     @Modifying
     @Query("UPDATE Promotion p SET p.isActive = false WHERE p.isActive = true AND p.isDeleted = false AND (:excludeId IS NULL OR p.id <> :excludeId)")
     int deactivateOthers(@Param("excludeId") UUID excludeId);
+
+    long countByIsActiveTrueAndIsDeletedFalse();
 }
