@@ -10,6 +10,7 @@ import com.esporteclubepelotas.api.modules.emailsetting.service.EmailSettingServ
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -24,6 +25,7 @@ import org.springframework.web.client.RestClient;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -58,7 +60,7 @@ public class ResendEmailService implements EmailService {
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
-        requestFactory.setReadTimeout(Duration.ofSeconds(10));
+        requestFactory.setReadTimeout(Duration.ofSeconds(25));
 
         this.restClient = RestClient.builder()
                 .baseUrl("https://api.resend.com")
@@ -74,7 +76,7 @@ public class ResendEmailService implements EmailService {
     )
     @Override
     public void sendHtmlEmail(String to, String subject, String htmlContent) {
-        dispatchEmail(inferTemplateType(subject), to, subject, htmlContent, false);
+        dispatchEmail(inferTemplateType(subject), to, subject, htmlContent, false, null);
     }
 
     @Override
@@ -87,7 +89,21 @@ public class ResendEmailService implements EmailService {
         String resolvedType = (templateType != null && !templateType.isBlank())
                 ? templateType.trim().toUpperCase(Locale.ROOT)
                 : inferTemplateType(subject);
-        dispatchEmail(resolvedType, to, subject, htmlContent, true);
+        dispatchEmail(resolvedType, to, subject, htmlContent, true, null);
+    }
+
+    @Override
+    public void sendHtmlEmailWithAttachmentSync(
+            String templateType,
+            String to,
+            String subject,
+            String htmlContent,
+            EmailAttachment attachment
+    ) {
+        String resolvedType = (templateType != null && !templateType.isBlank())
+                ? templateType.trim().toUpperCase(Locale.ROOT)
+                : "DATABASE_BACKUP";
+        dispatchEmail(resolvedType, to, subject, htmlContent, true, attachment);
     }
 
     @Recover
@@ -111,7 +127,8 @@ public class ResendEmailService implements EmailService {
             String to,
             String subject,
             String htmlContent,
-            boolean throwUserError
+            boolean throwUserError,
+            EmailAttachment attachment
     ) {
         ResolvedEmailConfig config = emailSettingService.getResolvedConfig();
         if (config.provider() == EmailProviderType.MOCK) {
@@ -121,11 +138,11 @@ public class ResendEmailService implements EmailService {
         }
 
         if (config.provider() == EmailProviderType.SMTP) {
-            sendViaSmtp(templateType, config, to, subject, htmlContent, throwUserError);
+            sendViaSmtp(templateType, config, to, subject, htmlContent, throwUserError, attachment);
             return;
         }
 
-        sendViaResend(templateType, config, to, subject, htmlContent, throwUserError);
+        sendViaResend(templateType, config, to, subject, htmlContent, throwUserError, attachment);
     }
 
     private void sendViaResend(
@@ -134,7 +151,8 @@ public class ResendEmailService implements EmailService {
             String to,
             String subject,
             String htmlContent,
-            boolean throwUserError
+            boolean throwUserError,
+            EmailAttachment attachment
     ) {
         String apiKey = config.resendApiKey();
         if (apiKey == null || apiKey.isBlank() || apiKey.startsWith("mock")) {
@@ -158,6 +176,12 @@ public class ResendEmailService implements EmailService {
             body.put("html", htmlContent);
             if (config.replyToEmail() != null && !config.replyToEmail().isBlank()) {
                 body.put("reply_to", config.replyToEmail().trim());
+            }
+            if (attachment != null && attachment.content() != null && attachment.content().length > 0) {
+                body.put("attachments", List.of(Map.of(
+                        "filename", attachment.filename(),
+                        "content", Base64.getEncoder().encodeToString(attachment.content())
+                )));
             }
 
             restClient.post()
@@ -186,7 +210,8 @@ public class ResendEmailService implements EmailService {
             String to,
             String subject,
             String htmlContent,
-            boolean throwUserError
+            boolean throwUserError,
+            EmailAttachment attachment
     ) {
         boolean acquired = false;
         try {
@@ -204,6 +229,12 @@ public class ResendEmailService implements EmailService {
             helper.setText(htmlContent, true);
             if (config.replyToEmail() != null && !config.replyToEmail().isBlank()) {
                 helper.setReplyTo(config.replyToEmail().trim());
+            }
+            if (attachment != null && attachment.content() != null && attachment.content().length > 0) {
+                String contentType = (attachment.contentType() != null && !attachment.contentType().isBlank())
+                        ? attachment.contentType()
+                        : "application/octet-stream";
+                helper.addAttachment(attachment.filename(), new ByteArrayResource(attachment.content()), contentType);
             }
 
             mailSender.send(message);

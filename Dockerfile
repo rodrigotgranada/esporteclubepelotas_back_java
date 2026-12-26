@@ -24,8 +24,8 @@ FROM eclipse-temurin:17-jre-alpine
 
 WORKDIR /app
 
-# Instala curl para HEALTHCHECK nativo do container
-RUN apk add --no-cache curl
+# Instala curl para HEALTHCHECK e postgresql17-client para backup pg_dump sob demanda
+RUN apk add --no-cache curl postgresql17-client
 
 # Cria usuário não-root e pasta de uploads persistente com permissão de escrita
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
