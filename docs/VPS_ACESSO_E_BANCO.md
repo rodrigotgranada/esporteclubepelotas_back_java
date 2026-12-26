@@ -84,74 +84,84 @@ docker compose -f /opt/ecpelotas/deploy/docker-compose.prod.yml logs -f frontend
 
 ---
 
-## 5. Passo a Passo de Migração para o Servidor e Domínio Oficial do Clube
+## 5. Passo a Passo de Migração para o Servidor e Domínio Oficial do Clube (`ecpelotas.com.br`)
 
-Quando contratar a VPS definitiva do clube e apontar o domínio real (`<NOVO_DOMINIO>`, ex.: `ecpelotas.com.br`):
+Quando contratar a nova **VPS HostGator (Ubuntu + Docker, porta SSH `22022`)** para o clube e apontar **`ecpelotas.com.br`**:
 
-### Etapa 1 — Ajustes no código (somente se o domínio mudar de `esporteclubepelotas.com.br`)
-1. No Frontend (`next.config.ts`), adicione `<NOVO_DOMINIO>` e `*.<NOVO_DOMINIO>` em `images.remotePatterns`.
-2. Se quiser alinhar SEO/metadados padrão (mesmo `NEXT_PUBLIC_SITE_URL` já sobrescrevendo no build Docker), atualize os fallbacks em `robots.ts`, `sitemap.ts`, `layout.tsx` e `noticias/[slug]/page.tsx`.
-3. Faça `commit` e `push` na branch `main`.
+### Etapa 1 — Código & DNS (Atenção Crítica ao E-mail `@ecpelotas.com.br`)
+1. **`next.config.ts`:** `ecpelotas.com.br` e `*.ecpelotas.com.br` já estão liberados em `images.remotePatterns`.
+   *(Recomendado antes de dar merge final na `main`: alinhar o domínio fallback em `robots.ts`, `sitemap.ts`, `layout.tsx`, `noticias/[slug]/page.tsx` e `NewsSocialShareBar.tsx`, embora `NEXT_PUBLIC_SITE_URL=https://ecpelotas.com.br` no build Docker já sobrescreva tudo).*
+2. **Como fazer o apontamento DNS SEM derrubar os e-mails do clube:**
+   - Hoje o DNS e os e-mails de `ecpelotas.com.br` estão hospedados no **`cronos-painel.com`** (`ns1/ns2/ns3.cronos-painel.com`, IP atual `177.153.208.9`, MX `mx.a/b/c/d.cronos-painel.com`, SPF `v=spf1 include:_spf.cronos-painel.com ?all`).
+   - **Regra de ouro:** **NÃO troque os Nameservers (`NS` no Registro.br) direto** sem antes clonar todos os registros `MX`, `TXT` (SPF/DKIM) e subdomínios de e-mail (`webmail`/`imap`/`smtp`/`pop`) — senão o clube para de receber e-mails na hora!
+   - **Forma mais segura:** acesse a Zona DNS atual no `cronos-painel.com` e altere/crie **somente os registros do portal**:
+     - `@` (`ecpelotas.com.br`) -> `A` -> `<IP_NOVA_VPS>`
+     - `www` -> `CNAME ecpelotas.com.br` *(ou `A -> <IP_NOVA_VPS>`)*
+     - `api` (`api.ecpelotas.com.br`) -> `A` -> `<IP_NOVA_VPS>`
+   *(Se decidirem no futuro centralizar o DNS na HostGator/Cloudflare, copie primeiro os 4 registros `MX` + `TXT` do Cronos Painel para a nova Zona DNS e só depois troque o `NS` no Registro.br).*
 
-### Etapa 2 — Preparar a Nova VPS (Ubuntu 22.04/24.04 LTS)
-1. Aponte a **Zona DNS** do `<NOVO_DOMINIO>` para o IP da nova VPS:
-   - `@` (`<NOVO_DOMINIO>`) -> `A` -> `<IP_NOVA_VPS>`
-   - `www` -> `CNAME <NOVO_DOMINIO>` ou `A -> <IP_NOVA_VPS>`
-   - `api` (`api.<NOVO_DOMINIO>`) -> `A` -> `<IP_NOVA_VPS>`
-   *(Preservar registros `MX`/`SPF`/`DKIM` do e-mail oficial do clube).*
-2. Clone os repositórios em `/opt/ecpelotas` (`main`) e envie a pasta `deploy/`:
+### Etapa 2 — Preparar a Nova VPS HostGator (Porta SSH `22022`)
+1. Clone os repositórios (`main`) e copie a pasta `deploy/` para `/opt/ecpelotas`:
    ```bash
    mkdir -p /opt/ecpelotas && cd /opt/ecpelotas
    git clone -b main https://github.com/rodrigotgranada/esporteclubepelotas_back_java.git backend_java
    git clone -b main https://github.com/rodrigotgranada/esporteclubepelotas_front.git frontend
    ```
-3. **Atenção à porta SSH da nova VPS:** verifique se o provedor novo usa porta `22` ou `22022` e rode:
+   *(Do seu PC: `scp -P 22022 -r c:\Projetos\EsporteClubePelotas\deploy root@<IP_NOVA_VPS>:/opt/ecpelotas/`)*
+2. Execute o setup inicial (já libera porta SSH **`22022`**, `80`, `443`, cria 2 GB de Swap e instala Docker):
    ```bash
    chmod +x /opt/ecpelotas/deploy/*.sh
-   SSH_PORT=22 /opt/ecpelotas/deploy/setup-vps.sh   # troque 22 por 22022 se for o caso
+   /opt/ecpelotas/deploy/setup-vps.sh
    ```
-4. Crie `/opt/ecpelotas/deploy/.env.prod` com `DOMAIN=<NOVO_DOMINIO>` e gere **novos segredos** (`openssl rand -base64 48` para `JWT_SECRET`, `APP_ENCRYPTION_SECRET`, `REVALIDATE_SECRET` e nova `POSTGRES_PASSWORD`). *(Obs.: se alterar `APP_ENCRYPTION_SECRET` ao migrar o banco, apenas salve novamente a senha/API key de e-mail em `/gestao/settings` após subir).*
+3. Crie `/opt/ecpelotas/deploy/.env.prod` baseado em `.env.prod.example` com:
+   - `DOMAIN=ecpelotas.com.br`
+   - Novos segredos gerados com `openssl rand -base64 48` (`JWT_SECRET`, `APP_ENCRYPTION_SECRET`, `REVALIDATE_SECRET`) e nova `POSTGRES_PASSWORD`.
+   - *(Importante: se escolher Opção A abaixo e já existir configuração de e-mail salva no banco antigo, re-salve a senha SMTP/Resend em `/gestao/settings` após subir caso tenha alterado `APP_ENCRYPTION_SECRET`).*
 
-### Etapa 3 — Migrar Banco de Dados + Imagens da VPS Atual para a Nova VPS
-*(Pule para a Etapa 4 se a VPS do clube for começar com banco zerado).*
+### Etapa 3 — Escolha como Inicializar o Banco e as Imagens na Nova VPS
 
-1. **Na VPS atual (`143.95.183.21`), gere um dump SQL texto e um pacote dos uploads:**
+#### Opção A — Migrar Tudo que Foi Cadastrado na VPS Particular (`esporteclubepelotas.com.br` -> `ecpelotas.com.br`)
+1. **Na VPS particular atual (`143.95.183.21`), exporte banco SQL + pasta de uploads:**
    ```bash
    docker exec ecpelotas_postgres_prod pg_dump -U ecpelotas_user -d ecpelotas_prod --clean --if-exists > /tmp/migracao_ecp.sql
    docker run --rm -v ecpelotas_uploads:/data:ro -v /tmp:/backup alpine:3.20 tar czf /backup/migracao_uploads.tar.gz -C /data .
    ```
-2. **Se o domínio mudou**, troque apenas os prefixos HTTP das URLs antigas dentro do `.sql` (sem mexer em e-mails `@ecpelotas.com.br`):
+2. **Atualize dentro do SQL apenas os links HTTP antigos das fotos/áudios para `ecpelotas.com.br` (sem tocar em e-mails):**
    ```bash
-   sed -i 's|https://api.esporteclubepelotas.com.br/uploads/|https://api.<NOVO_DOMINIO>/uploads/|g' /tmp/migracao_ecp.sql
-   sed -i 's|https://esporteclubepelotas.com.br/|https://<NOVO_DOMINIO>/|g' /tmp/migracao_ecp.sql
+   sed -i 's|https://api.esporteclubepelotas.com.br/uploads/|https://api.ecpelotas.com.br/uploads/|g' /tmp/migracao_ecp.sql
+   sed -i 's|https://esporteclubepelotas.com.br/|https://ecpelotas.com.br/|g' /tmp/migracao_ecp.sql
    ```
-3. **Transfira os 2 arquivos para a nova VPS** (via seu PC com `scp` ou direto de VPS para VPS):
-   ```bash
-   scp -P 22022 root@143.95.183.21:/tmp/migracao_ecp.sql root@143.95.183.21:/tmp/migracao_uploads.tar.gz ./
-   scp migracao_ecp.sql migracao_uploads.tar.gz root@<IP_NOVA_VPS>:/tmp/
+3. **Transfira para a nova VPS** (passando pelo seu PC):
+   ```powershell
+   scp -P 22022 root@143.95.183.21:/tmp/migracao_ecp.sql root@143.95.183.21:/tmp/migracao_uploads.tar.gz .
+   scp -P 22022 migracao_ecp.sql migracao_uploads.tar.gz root@<IP_NOVA_VPS>:/tmp/
    ```
-4. **Na Nova VPS, restaure o volume de imagens e o PostgreSQL:**
+4. **Na Nova VPS, restaure o volume de uploads e importe o banco antes de subir Backend/Frontend:**
    ```bash
    docker volume create ecpelotas_uploads
    docker run --rm -v ecpelotas_uploads:/data -v /tmp:/backup alpine:3.20 tar xzf /backup/migracao_uploads.tar.gz -C /data
 
    cd /opt/ecpelotas/deploy
    docker compose -f docker-compose.prod.yml --env-file .env.prod up -d postgres
-   # Aguarde o postgres ficar healthy e importe o banco:
+   sleep 8
    cat /tmp/migracao_ecp.sql | docker exec -i ecpelotas_postgres_prod psql -U ecpelotas_user -d ecpelotas_prod
-   # Após subir o backend na Etapa 4, garanta permissão de escrita ao usuário appuser:
-   # docker exec -u 0 ecpelotas_backend_prod chown -R appuser:appgroup /app/uploads
    rm -f /tmp/migracao_ecp.sql /tmp/migracao_uploads.tar.gz
    ```
+5. Suba o restante (`cd /opt/ecpelotas/deploy && ./deploy-prod.sh all`) e garanta permissão de escrita ao container Java nas mídias restauradas:
+   ```bash
+   docker exec -u 0 ecpelotas_backend_prod chown -R appuser:appgroup /app/uploads
+   ```
 
-### Etapa 4 — Subir Aplicações, SSL, E-mail e CI/CD na Nova VPS
-1. Na nova VPS, compile e suba os serviços (importante rodar `--build` completo para o Next.js embutir `NEXT_PUBLIC_API_URL=https://api.<NOVO_DOMINIO>`):
+#### Opção B — Subida Limpa do Zero na Nova VPS
+1. Pule toda a transferência da Opção A e rode direto na nova VPS:
    ```bash
    cd /opt/ecpelotas/deploy
    ./deploy-prod.sh all
    ```
-2. **E-mails e Backup:**
-   - Em `/gestao/settings` -> **E-mail**, configure o SMTP oficial do clube (ex.: Microsoft 365) ou o **Resend** com o domínio real verificado.
-   - Configure `crontab -e` na nova VPS com `backup-vps.sh` (diário) e `backup-email-monthly.sh` (mensal).
-3. **GitHub Actions CI/CD:** nos dois repositórios do GitHub (*Settings -> Secrets -> Actions*), atualize `VPS_HOST`, `VPS_PORT`, `VPS_USER` e `VPS_SSH_KEY` para apontar para a nova VPS.
+2. As migrations do Flyway criam o schema vazio + módulos/cargos padrão automaticamente; depois basta criar o usuário `OWNER` inicial no banco ou cadastrar via `/gestao`.
+
+### Etapa 4 — Pós-Subida na Nova VPS (`ecpelotas.com.br`)
+1. **E-mails do Portal (`/gestao/settings` -> Aba E-mail):** configure pelo Painel Gestão usando **Resend** (adicionando o domínio `ecpelotas.com.br` no painel do Resend e inserindo os registros DKIM no Cronos Painel) **ou** usando **SMTP Personalizado** com as credenciais da conta `@ecpelotas.com.br`.
+2. **Crontab:** agende `backup-vps.sh` (diário) e `backup-email-monthly.sh` (mensal) via `crontab -e`.
+3. **GitHub Actions CI/CD:** atualize `VPS_HOST`, `VPS_PORT` (`22022`), `VPS_USER` e `VPS_SSH_KEY` nos dois repositórios do GitHub.
 
