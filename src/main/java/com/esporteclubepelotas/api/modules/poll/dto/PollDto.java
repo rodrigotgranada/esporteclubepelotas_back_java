@@ -18,6 +18,7 @@ public class PollDto {
     private String title;
     private String description;
     private boolean onlyMembers;
+    private boolean requireIdentification;
     private boolean active;
     private Instant startsAt;
     private Instant endsAt;

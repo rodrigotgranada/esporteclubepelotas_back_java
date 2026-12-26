@@ -34,6 +34,10 @@ public class Poll {
     @Builder.Default
     private boolean onlyMembers = true;
 
+    @Column(name = "require_identification", nullable = false)
+    @Builder.Default
+    private boolean requireIdentification = false;
+
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private boolean active = true;

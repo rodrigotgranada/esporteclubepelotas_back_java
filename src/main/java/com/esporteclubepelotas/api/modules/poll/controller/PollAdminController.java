@@ -3,6 +3,7 @@ package com.esporteclubepelotas.api.modules.poll.controller;
 import com.esporteclubepelotas.api.modules.audit.annotation.AuditLog;
 import com.esporteclubepelotas.api.modules.poll.dto.CreatePollDto;
 import com.esporteclubepelotas.api.modules.poll.dto.PollDto;
+import com.esporteclubepelotas.api.modules.poll.dto.PollVoteRecordDto;
 import com.esporteclubepelotas.api.modules.poll.dto.UpdatePollDto;
 import com.esporteclubepelotas.api.modules.poll.service.PollService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,6 +33,12 @@ public class PollAdminController {
     @Operation(summary = "Listar todas as enquetes cadastradas")
     public ResponseEntity<List<PollDto>> listAll() {
         return ResponseEntity.ok(pollService.listAllAdmin());
+    }
+
+    @GetMapping("/{id}/votes")
+    @Operation(summary = "Listar votos registrados e participantes de uma enquete")
+    public ResponseEntity<List<PollVoteRecordDto>> listVotes(@PathVariable UUID id) {
+        return ResponseEntity.ok(pollService.listVotesAdmin(id));
     }
 
     @PostMapping

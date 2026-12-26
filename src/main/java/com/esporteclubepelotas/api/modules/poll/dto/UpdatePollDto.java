@@ -16,6 +16,7 @@ public class UpdatePollDto {
     private String title;
     private String description;
     private Boolean onlyMembers;
+    private Boolean requireIdentification;
     private Boolean active;
     private Instant startsAt;
     private Instant endsAt;
