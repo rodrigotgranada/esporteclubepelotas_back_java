@@ -1,16 +1,12 @@
 package com.esporteclubepelotas.api.modules.news.service;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
-import com.esporteclubepelotas.api.common.security.HtmlSanitizerHelper;
-import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
+import com.esporteclubepelotas.api.common.exception.ResourceNotFoundException;
 import com.esporteclubepelotas.api.modules.news.dto.*;
 import com.esporteclubepelotas.api.modules.news.entity.*;
-import com.esporteclubepelotas.api.modules.news.helper.NewsCommentsAdminHelper;
 import com.esporteclubepelotas.api.modules.news.helper.NewsMapperHelper;
 import com.esporteclubepelotas.api.modules.news.repository.*;
-import com.esporteclubepelotas.api.modules.user.entity.User;
-import com.esporteclubepelotas.api.modules.user.entity.UserStatus;
-import com.esporteclubepelotas.api.modules.user.repository.UserRepository;
+import com.esporteclubepelotas.api.modules.systemmodule.service.SystemModuleService;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,22 +28,19 @@ public class NewsPublicService {
 
     private final NewsArticleRepository articleRepository;
     private final NewsCategoryRepository categoryRepository;
-    private final NewsCommentRepository commentRepository;
-    private final NewsReactionRepository reactionRepository;
-    private final UserRepository userRepository;
-    private final PortalWebSocketHandler webSocketHandler;
+    private final SystemModuleService moduleService;
 
-    private User validateActiveUser(String userId) {
-        if (userId == null || userId.isBlank()) {
-            throw new BusinessException("Usuário não autenticado.");
+    private boolean isArticleModuleActive(NewsArticle article) {
+        if (article.isFemale() && !moduleService.isModuleActive("female")) {
+            return false;
         }
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException("Usuário não encontrado."));
-
-        if (user.getStatus() != UserStatus.ACTIVE || !user.isActive() || !user.isEmailVerified()) {
-            throw new BusinessException("Sua conta precisa estar ativa e com o e-mail verificado para interagir.");
+        if (article.isYouth() && !moduleService.isModuleActive("youth")) {
+            return false;
         }
-        return user;
+        if (!article.isFemale() && !article.isYouth() && !moduleService.isModuleActive("news")) {
+            return false;
+        }
+        return true;
     }
 
     private boolean isPubliclyVisible(NewsArticle article, Instant now) {
@@ -76,6 +69,9 @@ public class NewsPublicService {
         if (!isPubliclyVisible(article, Instant.now())) {
             throw new BusinessException("Matéria não encontrada ou indisponível.");
         }
+        if (!isArticleModuleActive(article)) {
+            throw new ResourceNotFoundException("Matéria", "slug", slugOrId);
+        }
         return article;
     }
 
@@ -83,11 +79,36 @@ public class NewsPublicService {
     public GetNewsResponseDto findAll(QueryNewsDto query) {
         int page = query.getPage() != null && query.getPage() > 0 ? query.getPage() : 1;
         int limit = query.getLimit() != null && query.getLimit() > 0 ? Math.min(50, query.getLimit()) : 10;
+
+        boolean femaleActive = moduleService.isModuleActive("female");
+        boolean youthActive = moduleService.isModuleActive("youth");
+        boolean newsActive = moduleService.isModuleActive("news");
+
+        boolean blockedByScope = (Boolean.TRUE.equals(query.getIsFemale()) && !femaleActive)
+                || (Boolean.TRUE.equals(query.getIsYouth()) && !youthActive)
+                || (!Boolean.TRUE.equals(query.getIsFemale()) && !Boolean.TRUE.equals(query.getIsYouth()) && !newsActive);
+
+        if (blockedByScope) {
+            return GetNewsResponseDto.builder()
+                    .data(Collections.emptyList())
+                    .total(0)
+                    .page(page)
+                    .limit(limit)
+                    .totalPages(0)
+                    .build();
+        }
+
         Instant now = Instant.now();
 
         Specification<NewsArticle> spec = (root, q, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.isTrue(root.get("isActive")));
+            if (!femaleActive) {
+                predicates.add(cb.isFalse(root.get("isFemale")));
+            }
+            if (!youthActive) {
+                predicates.add(cb.isFalse(root.get("isYouth")));
+            }
 
             Predicate publishedCond = cb.and(
                     cb.equal(root.get("status"), NewsStatus.PUBLISHED),
@@ -183,6 +204,9 @@ public class NewsPublicService {
         if (!isPubliclyVisible(article, now)) {
             throw new BusinessException("Matéria não encontrada ou indisponível.");
         }
+        if (!isArticleModuleActive(article)) {
+            throw new ResourceNotFoundException("Matéria", "slug", slug);
+        }
 
         articleRepository.incrementViewsCount(article.getId());
         article.setViewsCount(article.getViewsCount() + 1);
@@ -263,141 +287,5 @@ public class NewsPublicService {
                 .previous(prevDto)
                 .next(nextDto)
                 .build();
-    }
-
-    @Transactional(readOnly = true)
-    public Map<String, Object> getUserReaction(String slug, String userId) {
-        Map<String, Object> response = new HashMap<>();
-        if (userId == null || userId.isBlank()) {
-            response.put("userReaction", null);
-            return response;
-        }
-        NewsArticle article = findActiveArticleBySlugOrId(slug);
-        Optional<NewsReaction> reactionOpt = reactionRepository.findByArticleIdAndUserId(article.getId(), userId);
-        response.put("userReaction", reactionOpt.map(r -> r.getType().getValue()).orElse(null));
-        return response;
-    }
-
-    @Transactional
-    public ReactNewsResponseDto reactToArticle(String slug, String userId, NewsReactionType type) {
-        User user = validateActiveUser(userId);
-        NewsArticle article = findActiveArticleBySlugOrId(slug);
-
-        if (!article.isAllowReactions()) {
-            throw new BusinessException("As reações estão desativadas para esta publicação.");
-        }
-
-        Optional<NewsReaction> existingOpt = reactionRepository.findByArticleIdAndUserId(article.getId(), user.getId());
-        NewsReactionsCounter counter = article.getReactions() != null ? article.getReactions() : new NewsReactionsCounter();
-        String userReaction = null;
-
-        if (existingOpt.isPresent() && existingOpt.get().getType() == type) {
-            reactionRepository.delete(existingOpt.get());
-            counter.decrement(type);
-        } else if (existingOpt.isPresent()) {
-            NewsReaction existing = existingOpt.get();
-            counter.decrement(existing.getType());
-            counter.increment(type);
-            existing.setType(type);
-            reactionRepository.save(existing);
-            userReaction = type.getValue();
-        } else {
-            NewsReaction newReaction = NewsReaction.builder()
-                    .article(article)
-                    .user(user)
-                    .type(type)
-                    .build();
-            reactionRepository.save(newReaction);
-            counter.increment(type);
-            userReaction = type.getValue();
-        }
-
-        article.setReactions(counter);
-        articleRepository.save(article);
-
-        return ReactNewsResponseDto.builder()
-                .reactions(counter)
-                .userReaction(userReaction)
-                .build();
-    }
-
-    @Transactional(readOnly = true)
-    public GetNewsCommentsResponseDto getComments(String slug, Integer page, Integer limit) {
-        NewsArticle article = findActiveArticleBySlugOrId(slug);
-        int safePage = page != null && page > 0 ? page : 1;
-        int safeLimit = limit != null && limit > 0 ? Math.min(50, limit) : 10;
-
-        Page<NewsComment> paged = commentRepository.findByArticleIdAndIsActiveTrueAndStatusOrderByCreatedAtDesc(
-                article.getId(),
-                NewsCommentStatus.ACTIVE,
-                PageRequest.of(safePage - 1, safeLimit)
-        );
-
-        List<NewsCommentDto> dtos = paged.getContent().stream()
-                .map(NewsMapperHelper::mapComment)
-                .toList();
-
-        return GetNewsCommentsResponseDto.builder()
-                .data(dtos)
-                .total(paged.getTotalElements())
-                .page(safePage)
-                .limit(safeLimit)
-                .totalPages(paged.getTotalPages() > 0 ? paged.getTotalPages() : 1)
-                .hasMore(safePage < paged.getTotalPages())
-                .build();
-    }
-
-    @Transactional
-    public NewsCommentDto addComment(String slug, String userId, String content) {
-        User user = validateActiveUser(userId);
-        NewsArticle article = findActiveArticleBySlugOrId(slug);
-
-        if (!article.isAllowComments()) {
-            throw new BusinessException("Os comentários estão desativados para esta publicação.");
-        }
-
-        String sanitizedContent = HtmlSanitizerHelper.sanitizePlainText(content);
-        if (sanitizedContent == null || sanitizedContent.isBlank()) {
-            throw new BusinessException("O conteúdo do comentário não pode ficar vazio.");
-        }
-
-        NewsComment comment = NewsComment.builder()
-                .article(article)
-                .author(user)
-                .content(sanitizedContent)
-                .status(NewsCommentStatus.ACTIVE)
-                .isActive(true)
-                .build();
-
-        NewsComment saved = commentRepository.save(comment);
-        return NewsMapperHelper.mapComment(saved);
-    }
-
-    @Transactional
-    public void deleteComment(UUID commentId, String userId, String userRole) {
-        validateActiveUser(userId);
-        NewsComment comment = commentRepository.findById(commentId)
-                .filter(NewsComment::isActive)
-                .orElseThrow(() -> new BusinessException("Comentário não encontrado."));
-
-        boolean isAuthor = comment.getAuthor().getId().equals(userId);
-        boolean isStaff = userRole != null && List.of("OWNER", "ADMIN", "EDITOR").contains(userRole.toUpperCase());
-
-        if (!isAuthor && !isStaff) {
-            throw new BusinessException("Você não tem permissão para remover este comentário.");
-        }
-
-        comment.setActive(false);
-        commentRepository.save(comment);
-    }
-
-    @Transactional
-    public NewsCommentDto reportComment(UUID commentId, String reason) {
-        String safeReason = reason != null ? HtmlSanitizerHelper.sanitizePlainText(reason) : null;
-        NewsCommentDto dto = NewsCommentsAdminHelper.publicCommentReport(
-                commentRepository, commentId, safeReason
-        );
-        webSocketHandler.broadcastAfterCommit("news-comments", "REPORTED", commentId.toString());
-        return dto;
     }
 }

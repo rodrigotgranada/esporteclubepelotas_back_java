@@ -234,7 +234,7 @@ public class IdolAdminService {
         idol.setPhotoUrl(url);
         idolRepository.save(idol);
 
-        return Map.of("photoUrl", url, "message", "Foto do ídolo atualizada com sucesso.");
+        return Map.of("url", url, "photoUrl", url, "message", "Foto do ídolo atualizada com sucesso.");
     }
 
     @Transactional

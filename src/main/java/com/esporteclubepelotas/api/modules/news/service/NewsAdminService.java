@@ -8,7 +8,6 @@ import com.esporteclubepelotas.api.modules.news.entity.*;
 import com.esporteclubepelotas.api.modules.news.helper.*;
 import com.esporteclubepelotas.api.modules.news.repository.NewsArticleRepository;
 import com.esporteclubepelotas.api.modules.news.repository.NewsCategoryRepository;
-import com.esporteclubepelotas.api.modules.news.repository.NewsCommentRepository;
 import com.esporteclubepelotas.api.modules.newsletter.service.NewsletterService;
 import com.esporteclubepelotas.api.modules.user.entity.User;
 import com.esporteclubepelotas.api.modules.user.repository.UserRepository;
@@ -191,10 +190,7 @@ public class NewsAdminService {
                 .gallery(dto.getGallery() != null ? new ArrayList<>(dto.getGallery().stream().filter(u -> u != null && !u.isBlank() && !u.startsWith("blob:")).toList()) : new ArrayList<>())
                 .youtubeVideoUrl(dto.getYoutubeVideoUrl() != null ? dto.getYoutubeVideoUrl().trim() : null)
                 .viewsCount(0L)
-                .allowReactions(!Boolean.FALSE.equals(dto.getAllowReactions()))
-                .allowComments(!Boolean.FALSE.equals(dto.getAllowComments()))
                 .sendNewsletter(Boolean.TRUE.equals(dto.getSendNewsletter()))
-                .reactions(new NewsReactionsCounter())
                 .isActive(true)
                 .build();
 
@@ -280,12 +276,6 @@ public class NewsAdminService {
         }
         if (dto.getYoutubeVideoUrl() != null) {
             article.setYoutubeVideoUrl(dto.getYoutubeVideoUrl().trim());
-        }
-        if (dto.getAllowReactions() != null) {
-            article.setAllowReactions(dto.getAllowReactions());
-        }
-        if (dto.getAllowComments() != null) {
-            article.setAllowComments(dto.getAllowComments());
         }
         if (dto.getSendNewsletter() != null) {
             article.setSendNewsletter(dto.getSendNewsletter());
@@ -450,9 +440,6 @@ public class NewsAdminService {
                 .gallery(original.getGallery() != null ? new ArrayList<>(original.getGallery()) : new ArrayList<>())
                 .youtubeVideoUrl(original.getYoutubeVideoUrl())
                 .viewsCount(0L)
-                .allowReactions(original.isAllowReactions())
-                .allowComments(original.isAllowComments())
-                .reactions(new NewsReactionsCounter())
                 .isActive(true)
                 .build();
 

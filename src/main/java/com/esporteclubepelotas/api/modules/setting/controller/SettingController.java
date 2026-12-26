@@ -52,7 +52,7 @@ public class SettingController {
 
     @PostMapping(value = "/upload-logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'users.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Upload prévio do escudo/logotipo antes da gravação das configurações (Admin)")
     public ResponseEntity<Map<String, String>> uploadStandaloneLogo(
             @RequestParam(value = "file", required = false) MultipartFile file,
@@ -65,25 +65,10 @@ public class SettingController {
         return ResponseEntity.ok(settingService.uploadStandaloneLogo(target));
     }
 
-    @PostMapping(value = "/upload-facade", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'users.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
-    @Operation(summary = "Upload prévio da foto da fachada da loja oficial (Admin)")
-    public ResponseEntity<Map<String, String>> uploadStoreFacade(
-            @RequestParam(value = "file", required = false) MultipartFile file,
-            @RequestParam(value = "facade", required = false) MultipartFile facade
-    ) {
-        MultipartFile target = file != null ? file : facade;
-        if (target == null || target.isEmpty()) {
-            throw new IllegalArgumentException("O arquivo da foto da fachada é obrigatório.");
-        }
-        return ResponseEntity.ok(settingService.uploadStoreFacade(target));
-    }
-
     @PutMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @AuditLog(module = "SETTINGS", action = "UPDATE_SETTINGS", description = "Atualização de configurações gerais (multipart)")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'users.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'module:store', 'settings.manage')")
     @Operation(summary = "Atualiza configurações globais via Multipart (com upload de logo opcional) (Admin)")
     public ResponseEntity<SettingResponseDto> updateSettingsMultipart(
             @RequestParam(value = "data", required = false) String dataStr,
@@ -112,7 +97,7 @@ public class SettingController {
     @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     @AuditLog(module = "SETTINGS", action = "UPDATE_SETTINGS", description = "Atualização de configurações gerais (json)")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'users.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'module:store', 'settings.manage')")
     @Operation(summary = "Atualiza configurações globais diretamente via JSON (Admin)")
     public ResponseEntity<SettingResponseDto> updateSettingsJson(
             @Valid @RequestBody SettingUpdateDto dto

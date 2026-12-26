@@ -28,5 +28,8 @@ public class CreateRoleDto {
 
     @Builder.Default
     private List<String> permissions = new ArrayList<>();
+
+    @Builder.Default
+    private Boolean canAccessAdmin = false;
 }
 

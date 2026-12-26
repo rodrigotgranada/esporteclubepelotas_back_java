@@ -23,7 +23,7 @@ import java.util.UUID;
 @RequestMapping("/timeline/admin/categories")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAuthority('timeline.manage') or hasRole('ADMIN') or hasRole('OWNER') or hasRole('EDITOR')")
+@PreAuthorize("@rbac.canWrite(authentication, 'history', 'timeline.manage', 'HISTORY', 'EDITOR')")
 @Tag(name = "Categorias da Linha do Tempo (Gestão)", description = "CRUD de categorias para os marcos históricos")
 
 public class TimelineCategoryAdminController {

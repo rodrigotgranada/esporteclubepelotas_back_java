@@ -3,6 +3,8 @@ package com.esporteclubepelotas.api;
 import com.esporteclubepelotas.api.modules.auth.dto.LoginRequestDto;
 import com.esporteclubepelotas.api.modules.auth.dto.ResetPasswordRequestDto;
 import com.esporteclubepelotas.api.modules.auth.dto.UserSummaryDto;
+import com.esporteclubepelotas.api.modules.role.entity.Role;
+import com.esporteclubepelotas.api.modules.role.repository.RoleRepository;
 import com.esporteclubepelotas.api.modules.user.dto.AdminUpdateUserDto;
 import com.esporteclubepelotas.api.modules.user.dto.UpdateMeDto;
 import com.esporteclubepelotas.api.modules.user.entity.User;
@@ -16,6 +18,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -39,6 +43,12 @@ public class UserAndAuthIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private RoleRepository roleRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
     private String obtainToken(String identifier, String password) throws Exception {
         LoginRequestDto loginDto = LoginRequestDto.builder()
@@ -200,6 +210,135 @@ public class UserAndAuthIntegrationTest {
                         .header("Authorization", "Bearer " + ownerToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    @DisplayName("Quando publicAuthEnabled=false, login público/cadastro bloqueiam torcedores e apenas gestão loga via portal admin")
+    void testPublicAuthToggleRestriction() throws Exception {
+        String ownerToken = obtainToken("admin@esporteclubepelotas.com.br", "admin123");
+
+        Role userRole = roleRepository.findByName("USER").orElseThrow();
+        User torcedor = userRepository.findByEmail("torcedor.restrito@ecpelotas.com.br")
+                .orElseGet(() -> userRepository.save(User.builder()
+                        .firstName("Torcedor")
+                        .lastName("Comum")
+                        .email("torcedor.restrito@ecpelotas.com.br")
+                        .cpf("77788899900")
+                        .passwordHash(passwordEncoder.encode("torcedor123"))
+                        .role(userRole)
+                        .roles(new java.util.LinkedHashSet<>(java.util.List.of(userRole)))
+                        .status(UserStatus.ACTIVE)
+                        .isActive(true)
+                        .emailVerified(true)
+                        .build()));
+
+        // Mesmo com login público ativo, /adm/login (adminPortal=true) deve recusar quem não acessa gestão
+        mockMvc.perform(post("/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(LoginRequestDto.builder()
+                                .cpf(torcedor.getCpf())
+                                .password("torcedor123")
+                                .adminPortal(true)
+                                .build())))
+                .andExpect(status().isForbidden());
+
+        try {
+            // Desativa o login/cadastro público
+            mockMvc.perform(put("/settings")
+                            .header("Authorization", "Bearer " + ownerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("publicAuthEnabled", false))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.publicAuthEnabled").value(false));
+
+            // 1. Auto-cadastro público é bloqueado com 403
+            MockMultipartFile dataPart = new MockMultipartFile(
+                    "data",
+                    "",
+                    MediaType.APPLICATION_JSON_VALUE,
+                    "{\"firstName\":\"Novo\",\"lastName\":\"Torcedor\",\"email\":\"novo.bloqueado@ecpelotas.com.br\",\"cpf\":\"88899900011\",\"password\":\"Senha123!\"}".getBytes()
+            );
+            mockMvc.perform(multipart("/users/register").file(dataPart))
+                    .andExpect(status().isForbidden());
+
+            // 2. Login público normal (adminPortal=false) é bloqueado até para OWNER
+            mockMvc.perform(post("/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(LoginRequestDto.builder()
+                                    .cpf("00000000001")
+                                    .password("admin123")
+                                    .adminPortal(false)
+                                    .build())))
+                    .andExpect(status().isForbidden());
+
+            // 3. Torcedor comum tentando via adminPortal=true também é bloqueado com 403
+            mockMvc.perform(post("/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(LoginRequestDto.builder()
+                                    .cpf(torcedor.getCpf())
+                                    .password("torcedor123")
+                                    .adminPortal(true)
+                                    .build())))
+                    .andExpect(status().isForbidden());
+
+            // 4. OWNER via adminPortal=true loga normalmente
+            mockMvc.perform(post("/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(LoginRequestDto.builder()
+                                    .cpf("00000000001")
+                                    .password("admin123")
+                                    .adminPortal(true)
+                                    .build())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.accessToken").isNotEmpty());
+        } finally {
+            mockMvc.perform(put("/settings")
+                            .header("Authorization", "Bearer " + ownerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("publicAuthEnabled", true))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.publicAuthEnabled").value(true));
+        }
+    }
+
+    @Test
+    @DisplayName("Deve persistir e retornar flags isWhatsapp e isPrimary em phones e addresses de usuário")
+    void testPersistPhoneAndAddressBooleanFlags() throws Exception {
+        String ownerToken = obtainToken("admin@esporteclubepelotas.com.br", "admin123");
+        User targetUser = userRepository.findByEmail("editor@esporteclubepelotas.com.br").orElseThrow();
+
+        String payload = objectMapper.writeValueAsString(Map.of(
+                "phones", java.util.List.of(Map.of(
+                        "number", "53999429996",
+                        "isWhatsapp", true,
+                        "isPrimary", true
+                )),
+                "addresses", java.util.List.of(Map.of(
+                        "zipCode", "96015140",
+                        "street", "Av. Bento Gonçalves",
+                        "number", "1908",
+                        "neighborhood", "Centro",
+                        "city", "Pelotas",
+                        "state", "RS",
+                        "isPrimary", true
+                ))
+        ));
+
+        mockMvc.perform(patch("/users/admin/" + targetUser.getId())
+                        .header("Authorization", "Bearer " + ownerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phones[0].isWhatsapp").value(true))
+                .andExpect(jsonPath("$.phones[0].isPrimary").value(true))
+                .andExpect(jsonPath("$.addresses[0].isPrimary").value(true));
+
+        mockMvc.perform(get("/users/" + targetUser.getId())
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.phones[0].isWhatsapp").value(true))
+                .andExpect(jsonPath("$.phones[0].isPrimary").value(true))
+                .andExpect(jsonPath("$.addresses[0].isPrimary").value(true));
     }
 }
 

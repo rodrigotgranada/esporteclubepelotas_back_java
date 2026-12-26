@@ -6,10 +6,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -75,4 +78,11 @@ public interface UserRepository extends JpaRepository<User, String>, JpaSpecific
             @Param("syncMode") String syncMode,
             Pageable pageable
     );
+
+    @Query("SELECT DISTINCT u.id FROM User u LEFT JOIN u.roles r WHERE u.role.id IN :roleIds OR r.id IN :roleIds")
+    List<String> findUserIdsByRoleIds(@Param("roleIds") Collection<String> roleIds);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE User u SET u.tokenVersion = u.tokenVersion + 1 WHERE u.id IN :userIds")
+    int incrementTokenVersionByUserIds(@Param("userIds") Collection<String> userIds);
 }

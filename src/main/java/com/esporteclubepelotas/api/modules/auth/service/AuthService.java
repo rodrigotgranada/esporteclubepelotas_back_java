@@ -1,15 +1,19 @@
 package com.esporteclubepelotas.api.modules.auth.service;
 
 import com.esporteclubepelotas.api.common.email.EmailService;
-import com.esporteclubepelotas.api.common.email.EmailTemplateHelper;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
+import com.esporteclubepelotas.api.common.exception.ForbiddenException;
 import com.esporteclubepelotas.api.common.exception.UnauthorizedException;
+import com.esporteclubepelotas.api.modules.setting.service.SettingService;
 import com.esporteclubepelotas.api.common.security.AuthTokenStateService;
 import com.esporteclubepelotas.api.common.security.JwtTokenProvider;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.modules.auth.dto.*;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateDefaults;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateRenderer.RenderedEmail;
+import com.esporteclubepelotas.api.modules.emailtemplate.service.EmailTemplateService;
 import com.esporteclubepelotas.api.modules.membership.entity.EleventicketsMemberCache;
 import com.esporteclubepelotas.api.modules.membership.repository.EleventicketsMemberCacheRepository;
 import com.esporteclubepelotas.api.modules.role.entity.Role;
@@ -32,8 +36,10 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -49,6 +55,8 @@ public class AuthService {
     private final AuthTokenStateService authTokenStateService;
     private final StorageService storageService;
     private final EmailService emailService;
+    private final EmailTemplateService emailTemplateService;
+    private final SettingService settingService;
 
     @Value("${frontend.url:https://esporte-clube-pelotas-dev.vercel.app}")
     private String frontendUrl;
@@ -85,6 +93,15 @@ public class AuthService {
         UserLockoutHelper.resetLoginAttempts(user);
         userRepository.save(user);
 
+        UserPrincipal principal = toPrincipal(user);
+        boolean publicAuthEnabled = isPublicAuthEnabled();
+        if (!publicAuthEnabled && !request.isAdminPortal()) {
+            throw new ForbiddenException("O acesso público de torcedores está desativado. Colaboradores da gestão devem acessar via /adm/login.");
+        }
+        if ((request.isAdminPortal() || !publicAuthEnabled) && !principal.isCanAccessAdmin()) {
+            throw new ForbiddenException("Acesso restrito a usuários autorizados do painel de gestão.");
+        }
+
         // Usuários com e-mail ainda não verificado seguem para /verify-email sem receber JWT privilegiado
         if (user.getStatus() == UserStatus.PENDING || !user.isEmailVerified()) {
             return AuthResponseDto.builder()
@@ -94,7 +111,6 @@ public class AuthService {
                     .build();
         }
 
-        UserPrincipal principal = toPrincipal(user);
         String accessToken = jwtTokenProvider.generateAccessToken(principal);
         String refreshToken = jwtTokenProvider.generateRefreshToken(principal);
 
@@ -107,6 +123,10 @@ public class AuthService {
 
     @Transactional
     public UserSummaryDto register(CreateUserDto dto, MultipartFile avatar) {
+        if (!isPublicAuthEnabled()) {
+            throw new ForbiddenException("O cadastro público de torcedores está desativado no momento.");
+        }
+
         String cleanEmail = dto.getEmail().trim().toLowerCase();
         String cleanCpf = dto.getCpf().replaceAll("[^0-9]", "");
 
@@ -132,6 +152,7 @@ public class AuthService {
                 .birthDate(dto.getBirthDate())
                 .phone(dto.getPhone())
                 .role(role)
+                .roles(role != null ? new LinkedHashSet<>(List.of(role)) : new LinkedHashSet<>())
                 .status(UserStatus.PENDING)
                 .isActive(true)
                 .emailVerified(false)
@@ -155,7 +176,7 @@ public class AuthService {
                 user.setSocioLastSyncedAt(Instant.now());
                 Role socioRole = roleRepository.findByName("SOCIO").orElse(null);
                 if (socioRole != null) {
-                    user.setRole(socioRole);
+                    user.assignRoles(List.of(socioRole));
                 }
                 log.info("🎉 Auto-vínculo de Sócio ElevenTickets realizado para novo cadastro: CPF {}", cleanCpf);
             }
@@ -176,8 +197,12 @@ public class AuthService {
             savedUser = userRepository.save(savedUser);
         }
 
-        String emailHtml = EmailTemplateHelper.getVerificationEmail(code, false);
-        emailService.sendHtmlEmail(savedUser.getEmail(), "Seu código de verificação - E.C. Pelotas", emailHtml);
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_EMAIL_VERIFICATION,
+                java.util.Map.of("codigo", code, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(savedUser.getEmail(), rendered.subject(), rendered.html());
 
         return UserSummaryDto.fromEntity(savedUser);
     }
@@ -189,6 +214,10 @@ public class AuthService {
 
         User user = userRepository.findByEmail(cleanEmail)
                 .orElseThrow(() -> new BusinessException("Usuário não encontrado"));
+
+        if (!isPublicAuthEnabled() && !hasManagementAccess(user)) {
+            throw new ForbiddenException("O acesso público de torcedores está desativado no momento.");
+        }
 
         if (user.getStatus() == UserStatus.ACTIVE && user.isEmailVerified()) {
             throw new BusinessException("Usuário já está com e-mail verificado");
@@ -232,7 +261,7 @@ public class AuthService {
         }
 
         User user = userRepository.findByEmail(email.trim().toLowerCase()).orElse(null);
-        if (user == null) {
+        if (user == null || (!isPublicAuthEnabled() && !hasManagementAccess(user))) {
             return;
         }
 
@@ -245,8 +274,12 @@ public class AuthService {
         user.setVerificationCodeExpires(Instant.now().plus(60, ChronoUnit.MINUTES));
         userRepository.save(user);
 
-        String emailHtml = EmailTemplateHelper.getVerificationEmail(code, true);
-        emailService.sendHtmlEmail(user.getEmail(), "Novo código de verificação - E.C. Pelotas", emailHtml);
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_EMAIL_VERIFICATION_RESEND,
+                java.util.Map.of("codigo", code, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(user.getEmail(), rendered.subject(), rendered.html());
     }
 
     @Transactional
@@ -262,7 +295,7 @@ public class AuthService {
             user = userRepository.findByEmail(identifier.toLowerCase()).orElse(null);
         }
 
-        if (user == null) {
+        if (user == null || (!isPublicAuthEnabled() && !hasManagementAccess(user))) {
             return;
         }
 
@@ -271,14 +304,24 @@ public class AuthService {
         user.setResetPasswordExpires(Instant.now().plus(60, ChronoUnit.MINUTES));
         userRepository.save(user);
 
-        String emailHtml = EmailTemplateHelper.getResetPasswordEmail(frontendUrl, token);
-        emailService.sendHtmlEmail(user.getEmail(), "Redefinição de Senha - E.C. Pelotas", emailHtml);
+        String baseUrl = (frontendUrl != null && !frontendUrl.isBlank() ? frontendUrl : "http://localhost:7999").replaceAll("/+$", "");
+        String resetUrl = baseUrl + "/reset-password?token=" + token;
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_RESET_PASSWORD,
+                java.util.Map.of("link_redefinicao", resetUrl, "validade_minutos", "60"),
+                null
+        );
+        emailService.sendHtmlEmail(user.getEmail(), rendered.subject(), rendered.html());
     }
 
     @Transactional
     public void resetPassword(ResetPasswordRequestDto dto) {
         User user = userRepository.findByResetPasswordToken(dto.getToken().trim())
                 .orElseThrow(() -> new BusinessException("Token de redefinição inválido ou expirado"));
+
+        if (!isPublicAuthEnabled() && !hasManagementAccess(user)) {
+            throw new ForbiddenException("O acesso público de torcedores está desativado no momento.");
+        }
 
         if (user.getResetPasswordExpires() != null && Instant.now().isAfter(user.getResetPasswordExpires())) {
             throw new BusinessException("Token de redefinição expirado");
@@ -326,6 +369,10 @@ public class AuthService {
         }
 
         UserPrincipal principal = toPrincipal(user);
+        if (!isPublicAuthEnabled() && !principal.isCanAccessAdmin()) {
+            throw new ForbiddenException("O acesso público de torcedores foi desativado.");
+        }
+
         String accessToken = jwtTokenProvider.generateAccessToken(principal);
         String newRefreshToken = jwtTokenProvider.generateRefreshToken(principal);
 
@@ -361,17 +408,40 @@ public class AuthService {
         return UserSummaryDto.fromEntity(user);
     }
 
+    private boolean isPublicAuthEnabled() {
+        var settings = settingService.getSettings();
+        return settings == null || settings.getPublicAuthEnabled() == null || settings.getPublicAuthEnabled();
+    }
+
+    private boolean hasManagementAccess(User user) {
+        return user != null && user.getEffectiveRoles().stream().anyMatch(Role::isCanAccessAdmin);
+    }
+
     private UserPrincipal toPrincipal(User user) {
-        String roleName = user.getRole() != null ? user.getRole().getName() : "USER";
+        List<Role> effectiveRoles = user.getEffectiveRoles();
+        List<String> roleNames = effectiveRoles.stream()
+                .map(r -> r.getName().trim().toUpperCase())
+                .distinct()
+                .toList();
+        if (roleNames.isEmpty()) {
+            roleNames = List.of("USER");
+        }
+        String primaryRoleName = user.getRole() != null ? user.getRole().getName() : roleNames.get(0);
+        List<String> permissions = effectiveRoles.stream()
+                .flatMap(r -> r.getPermissions() != null ? r.getPermissions().stream() : java.util.stream.Stream.empty())
+                .distinct()
+                .toList();
+        boolean canAccessAdmin = effectiveRoles.stream().anyMatch(Role::isCanAccessAdmin);
+
         return UserPrincipal.builder()
                 .id(user.getId())
                 .name(user.getFirstName() + " " + user.getLastName())
                 .email(user.getEmail())
                 .cpf(user.getCpf())
-                .role(roleName)
-                .permissions(user.getRole() != null && user.getRole().getPermissions() != null
-                        ? new java.util.ArrayList<>(user.getRole().getPermissions())
-                        : Collections.emptyList())
+                .role(primaryRoleName)
+                .roles(roleNames)
+                .canAccessAdmin(canAccessAdmin)
+                .permissions(permissions)
                 .tokenVersion(user.getTokenVersion())
                 .active(user.isActive())
                 .build();

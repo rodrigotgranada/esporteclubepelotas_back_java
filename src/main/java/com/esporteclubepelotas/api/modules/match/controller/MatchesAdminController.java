@@ -23,7 +23,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/matches/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+@PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
 @Tag(name = "Matches (Admin)", description = "Gestão de partidas do Pelotas")
 
 public class MatchesAdminController {

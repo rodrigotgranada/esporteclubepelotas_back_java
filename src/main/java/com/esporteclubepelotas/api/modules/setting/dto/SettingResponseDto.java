@@ -37,22 +37,11 @@ public class SettingResponseDto {
     private List<YouthPillarItem> youthPillars;
     private YouthTryoutsConfig youthTryouts;
 
-    // Loja Oficial Alcateia
-    private String storeName;
-    private String storeDescription;
-    private String storeFacadeUrl;
+    // Loja Oficial (E-commerce Externo)
     private String storeExternalUrl;
     private Boolean storeIsOnlineActive;
-    private String storeInstagramUrl;
-    private String storeInstagramDescription;
-    private String storeWhatsappNumber;
-    private String storeWhatsappDescription;
-    private String storeWhatsappMessage;
-    private String storeOpeningHours;
-    private String storeAddress;
-    private Boolean storeHasMemberDiscount;
-    private String storeMemberDiscountText;
     private Boolean newsletterIsActive;
+    private Boolean publicAuthEnabled;
     private Boolean developerCreditEnabled;
     private String developerCreditName;
     private String developerCreditUrl;
@@ -84,21 +73,10 @@ public class SettingResponseDto {
                 .membershipExternalUrl(setting.getMembershipExternalUrl() != null ? setting.getMembershipExternalUrl() : "https://socioecpelotas.eleventickets.com/#/")
                 .youthPillars(setting.getYouthPillars())
                 .youthTryouts(setting.getYouthTryouts())
-                .storeName(setting.getStoreName() != null ? setting.getStoreName() : "Alcateia")
-                .storeDescription(setting.getStoreDescription())
-                .storeFacadeUrl(setting.getStoreFacadeUrl())
                 .storeExternalUrl(setting.getStoreExternalUrl())
                 .storeIsOnlineActive(setting.getStoreIsOnlineActive() != null ? setting.getStoreIsOnlineActive() : false)
-                .storeInstagramUrl(setting.getStoreInstagramUrl())
-                .storeInstagramDescription(setting.getStoreInstagramDescription())
-                .storeWhatsappNumber(setting.getStoreWhatsappNumber())
-                .storeWhatsappDescription(setting.getStoreWhatsappDescription())
-                .storeWhatsappMessage(setting.getStoreWhatsappMessage())
-                .storeOpeningHours(setting.getStoreOpeningHours())
-                .storeAddress(setting.getStoreAddress())
-                .storeHasMemberDiscount(setting.getStoreHasMemberDiscount() != null ? setting.getStoreHasMemberDiscount() : true)
-                .storeMemberDiscountText(setting.getStoreMemberDiscountText())
                 .newsletterIsActive(setting.getNewsletterIsActive() != null ? setting.getNewsletterIsActive() : true)
+                .publicAuthEnabled(setting.getPublicAuthEnabled() != null ? setting.getPublicAuthEnabled() : true)
                 .developerCreditEnabled(Boolean.TRUE.equals(setting.getDeveloperCreditEnabled()))
                 .developerCreditName(setting.getDeveloperCreditName())
                 .developerCreditUrl(setting.getDeveloperCreditUrl())

@@ -21,7 +21,7 @@ import java.util.Map;
 @RequestMapping("/admin/stadium")
 @RequiredArgsConstructor
 @Tag(name = "Admin - Estádio Boca do Lobo", description = "Gestão de dados, memorial e acervo fotográfico da Boca do Lobo")
-@PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+@PreAuthorize("@rbac.canWrite(authentication, 'stadium', 'STADIUM')")
 
 public class StadiumAdminController {
 

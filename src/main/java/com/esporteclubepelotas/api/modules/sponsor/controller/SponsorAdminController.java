@@ -23,7 +23,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/sponsors")
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAuthority('sponsors.manage') or hasRole('ADMIN') or hasRole('OWNER') or hasRole('EDITOR')")
+@PreAuthorize("@rbac.canWrite(authentication, 'sponsors', 'EDITOR', 'SPONSORS')")
 @Tag(name = "Patrocinadores (Administração)", description = "Gestão de parceiros, vigências, destaques e métricas de cliques")
 public class SponsorAdminController {
 

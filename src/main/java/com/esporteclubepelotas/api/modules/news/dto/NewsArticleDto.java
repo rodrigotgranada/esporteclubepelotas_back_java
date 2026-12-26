@@ -1,7 +1,6 @@
 package com.esporteclubepelotas.api.modules.news.dto;
 
 import com.esporteclubepelotas.api.modules.news.entity.NewsFeaturedSlot;
-import com.esporteclubepelotas.api.modules.news.entity.NewsReactionsCounter;
 import com.esporteclubepelotas.api.modules.news.entity.NewsStatus;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -63,18 +62,11 @@ public class NewsArticleDto {
     private String youtubeVideoUrl;
     private Long viewsCount;
 
-    @JsonProperty("allowReactions")
-    private boolean allowReactions;
-
-    @JsonProperty("allowComments")
-    private boolean allowComments;
-
     @JsonProperty("sendNewsletter")
     private boolean sendNewsletter;
 
     private Instant newsletterSentAt;
 
-    private NewsReactionsCounter reactions;
     private NewsArticleAuthorDto lastEditedBy;
 
     @JsonProperty("isActive")

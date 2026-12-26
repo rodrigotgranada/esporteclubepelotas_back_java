@@ -24,16 +24,42 @@ public class UserPrincipal implements UserDetails {
     private String cpf;
     private String password;
     private String role;
+    @Builder.Default
+    private List<String> roles = new ArrayList<>();
+    private boolean canAccessAdmin;
     private List<String> permissions;
     private Integer tokenVersion;
     private boolean active;
 
+    public List<String> getEffectiveRoles() {
+        java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
+        if (roles != null) {
+            for (String r : roles) {
+                if (r != null && !r.isBlank()) {
+                    set.add(r.trim().toUpperCase());
+                }
+            }
+        }
+        if (role != null && !role.isBlank()) {
+            set.add(role.trim().toUpperCase());
+        }
+        if (set.isEmpty()) {
+            set.add("USER");
+        }
+        return new ArrayList<>(set);
+    }
+
+    public boolean hasRole(String targetRole) {
+        if (targetRole == null || targetRole.isBlank()) return false;
+        String normalized = targetRole.trim().toUpperCase();
+        return getEffectiveRoles().stream().anyMatch(r -> r.equalsIgnoreCase(normalized));
+    }
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        List<GrantedAuthority> authorities = new ArrayList<>();
-        if (role != null && !role.isBlank()) {
-            // Prefixo ROLE_ padrão do Spring Security
-            String roleName = role.startsWith("ROLE_") ? role : "ROLE_" + role;
+        java.util.LinkedHashSet<GrantedAuthority> authorities = new java.util.LinkedHashSet<>();
+        for (String r : getEffectiveRoles()) {
+            String roleName = r.startsWith("ROLE_") ? r : "ROLE_" + r;
             authorities.add(new SimpleGrantedAuthority(roleName));
         }
         if (permissions != null) {
@@ -43,7 +69,7 @@ public class UserPrincipal implements UserDetails {
                 }
             }
         }
-        return authorities;
+        return new ArrayList<>(authorities);
     }
 
     @Override

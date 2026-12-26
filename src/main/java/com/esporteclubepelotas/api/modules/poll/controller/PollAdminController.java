@@ -22,7 +22,7 @@ import java.util.UUID;
 @RequestMapping("/admin/polls")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAuthority('polls.manage') or hasRole('ADMIN') or hasRole('OWNER') or hasRole('EDITOR')")
+@PreAuthorize("@rbac.canWrite(authentication, 'polls', 'EDITOR', 'POLLS')")
 @Tag(name = "Enquetes Oficiais (Admin)", description = "CRUD de enquetes, opções, ativação e apuração")
 public class PollAdminController {
 

@@ -312,7 +312,7 @@ public class AthletesAdminService {
             athleteRepository.save(athlete);
         });
 
-        return Map.of("photoUrl", photoUrl);
+        return Map.of("url", photoUrl, "photoUrl", photoUrl);
     }
 
     public Map<String, String> uploadStandalonePhoto(MultipartFile file, String folderId) {

@@ -191,4 +191,126 @@ class ThemeAndSettingIntegrationTest {
                         .content(objectMapper.writeValueAsString(invalidUrlAttempt)))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @DisplayName("PUT /settings deve exigir URL externa válida quando a loja estiver ativa e salvar corretamente")
+    void shouldValidateAndPersistSimplifiedStoreLinkSettings() throws Exception {
+        SettingUpdateDto missingUrl = SettingUpdateDto.builder()
+                .storeIsOnlineActive(true)
+                .storeExternalUrl("   ")
+                .build();
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(missingUrl)))
+                .andExpect(status().isBadRequest());
+
+        SettingUpdateDto invalidUrl = SettingUpdateDto.builder()
+                .storeIsOnlineActive(true)
+                .storeExternalUrl("ftp://loja.pelotas.com.br")
+                .build();
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(invalidUrl)))
+                .andExpect(status().isBadRequest());
+
+        SettingUpdateDto validUpdate = SettingUpdateDto.builder()
+                .storeIsOnlineActive(true)
+                .storeExternalUrl("https://loja.esporteclubepelotas.com.br")
+                .build();
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(validUpdate)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.storeIsOnlineActive").value(true))
+                .andExpect(jsonPath("$.storeExternalUrl").value("https://loja.esporteclubepelotas.com.br"));
+
+        SettingUpdateDto disableUpdate = SettingUpdateDto.builder()
+                .storeIsOnlineActive(false)
+                .storeExternalUrl("")
+                .build();
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(disableUpdate)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.storeIsOnlineActive").value(false))
+                .andExpect(jsonPath("$.storeExternalUrl").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    @DisplayName("Permissão granular: users.manage não altera /settings e store.update altera apenas link da loja")
+    void shouldEnforceGranularSettingsAndStorePermissions() throws Exception {
+        User adminUser = userRepository.findByEmail("admin@esporteclubepelotas.com.br")
+                .orElseThrow();
+
+        UserPrincipal usersManager = UserPrincipal.builder()
+                .id(adminUser.getId())
+                .name("Gestor Usuários")
+                .email(adminUser.getEmail())
+                .cpf(adminUser.getCpf())
+                .role("USER")
+                .roles(List.of("USER"))
+                .permissions(List.of("users.manage"))
+                .canAccessAdmin(true)
+                .active(true)
+                .tokenVersion(adminUser.getTokenVersion())
+                .build();
+        String usersManagerToken = "Bearer " + jwtTokenProvider.generateAccessToken(usersManager);
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", usersManagerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(SettingUpdateDto.builder()
+                                .clubName("Tentativa Invasão")
+                                .build())))
+                .andExpect(status().isForbidden());
+
+        UserPrincipal storeManager = UserPrincipal.builder()
+                .id(adminUser.getId())
+                .name("Gestor Loja")
+                .email(adminUser.getEmail())
+                .cpf(adminUser.getCpf())
+                .role("USER")
+                .roles(List.of("USER"))
+                .permissions(List.of("store.update"))
+                .canAccessAdmin(true)
+                .active(true)
+                .tokenVersion(adminUser.getTokenVersion())
+                .build();
+        String storeManagerToken = "Bearer " + jwtTokenProvider.generateAccessToken(storeManager);
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", storeManagerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(SettingUpdateDto.builder()
+                                .storeIsOnlineActive(true)
+                                .storeExternalUrl("https://loja.esporteclubepelotas.com.br")
+                                .build())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.storeIsOnlineActive").value(true));
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", storeManagerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(SettingUpdateDto.builder()
+                                .clubName("Nome Bloqueado")
+                                .build())))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/settings")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(SettingUpdateDto.builder()
+                                .storeIsOnlineActive(false)
+                                .storeExternalUrl("")
+                                .build())))
+                .andExpect(status().isOk());
+    }
 }

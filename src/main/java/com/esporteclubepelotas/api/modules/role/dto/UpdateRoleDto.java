@@ -21,5 +21,7 @@ public class UpdateRoleDto {
     private String description;
 
     private List<String> permissions;
+
+    private Boolean canAccessAdmin;
 }
 

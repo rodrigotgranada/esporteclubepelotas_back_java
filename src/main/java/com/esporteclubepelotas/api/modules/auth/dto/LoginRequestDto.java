@@ -20,5 +20,8 @@ public class LoginRequestDto {
 
     @NotBlank(message = "A senha é obrigatória")
     private String password;
+
+    @Builder.Default
+    private boolean adminPortal = false;
 }
 

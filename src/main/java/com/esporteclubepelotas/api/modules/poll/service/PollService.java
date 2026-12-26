@@ -82,11 +82,9 @@ public class PollService {
 
         // Regra de ouro: verifica status atual no banco de dados (não confia apenas no JWT em cache)
         if (poll.isOnlyMembers()) {
-            String dbRole = voter.getRole() != null && voter.getRole().getName() != null
-                    ? voter.getRole().getName().toUpperCase()
-                    : "";
+            List<String> roleNames = voter.getEffectiveRoleNames();
             boolean isActiveSocio = voter.isSocio() && "ACTIVE".equalsIgnoreCase(voter.getSocioStatus());
-            boolean isAdminOrOwner = "ADMIN".equals(dbRole) || "OWNER".equals(dbRole);
+            boolean isAdminOrOwner = roleNames.contains("ADMIN") || roleNames.contains("OWNER");
             if (!isActiveSocio && !isAdminOrOwner) {
                 throw new BusinessException("A votação nesta enquete é exclusiva para sócios adimplentes do Esporte Clube Pelotas.");
             }

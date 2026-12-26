@@ -1,7 +1,6 @@
 package com.esporteclubepelotas.api.modules.user.service;
 
 import com.esporteclubepelotas.api.common.email.EmailService;
-import com.esporteclubepelotas.api.common.email.EmailTemplateHelper;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.exception.ResourceNotFoundException;
 import com.esporteclubepelotas.api.common.security.AuthTokenStateService;
@@ -9,6 +8,9 @@ import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
 import com.esporteclubepelotas.api.modules.auth.dto.UserSummaryDto;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateDefaults;
+import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateRenderer.RenderedEmail;
+import com.esporteclubepelotas.api.modules.emailtemplate.service.EmailTemplateService;
 import com.esporteclubepelotas.api.modules.user.dto.UpdateMeDto;
 import com.esporteclubepelotas.api.modules.user.entity.PendingChangeItem;
 import com.esporteclubepelotas.api.modules.user.entity.PhoneItem;
@@ -40,6 +42,7 @@ public class UserProfileService {
     private final AuthTokenStateService authTokenStateService;
     private final StorageService storageService;
     private final EmailService emailService;
+    private final EmailTemplateService emailTemplateService;
     private final PortalWebSocketHandler webSocketHandler;
     private final TransactionTemplate transactionTemplate;
 
@@ -207,8 +210,18 @@ public class UserProfileService {
         userRepository.save(user);
 
         String targetEmail = "email".equalsIgnoreCase(cleanType) ? cleanValue : user.getEmail();
-        String emailHtml = EmailTemplateHelper.getChangeContactEmail(cleanType, code, cleanValue);
-        emailService.sendHtmlEmail(targetEmail, "Confirmação de Alteração - E.C. Pelotas", emailHtml);
+        String tipoLabel = "email".equalsIgnoreCase(cleanType) ? "e-mail" : "celular";
+        RenderedEmail rendered = emailTemplateService.renderTemplate(
+                EmailTemplateDefaults.KEY_CHANGE_CONTACT,
+                Map.of(
+                        "tipo", tipoLabel,
+                        "novo_valor", cleanValue,
+                        "codigo", code,
+                        "validade_horas", "2"
+                ),
+                null
+        );
+        emailService.sendHtmlEmail(targetEmail, rendered.subject(), rendered.html());
 
         return UserSummaryDto.fromEntity(user);
     }

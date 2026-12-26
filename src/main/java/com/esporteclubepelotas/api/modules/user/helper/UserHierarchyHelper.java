@@ -2,6 +2,8 @@ package com.esporteclubepelotas.api.modules.user.helper;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 public final class UserHierarchyHelper {
@@ -19,7 +21,43 @@ public final class UserHierarchyHelper {
     public static int getRoleLevel(String roleName) {
         if (roleName == null) return 0;
         String clean = normalizeRoleName(roleName);
-        return ROLE_LEVELS.getOrDefault(clean, 0);
+        return ROLE_LEVELS.getOrDefault(clean, 30);
+    }
+
+    public static int getHighestRoleLevel(Collection<String> roleNames) {
+        if (roleNames == null || roleNames.isEmpty()) return 0;
+        return roleNames.stream()
+                .mapToInt(UserHierarchyHelper::getRoleLevel)
+                .max()
+                .orElse(0);
+    }
+
+    public static String resolvePrimaryRoleName(Collection<String> roleNames) {
+        if (roleNames == null || roleNames.isEmpty()) return "USER";
+        return roleNames.stream()
+                .max((a, b) -> Integer.compare(getRoleLevel(a), getRoleLevel(b)))
+                .map(UserHierarchyHelper::normalizeRoleName)
+                .orElse("USER");
+    }
+
+    public static void checkHierarchyForRoles(Collection<String> actorRoles, Collection<String> targetRoles, String actionType) {
+        String actorPrimary = resolvePrimaryRoleName(actorRoles);
+        if (targetRoles == null || targetRoles.isEmpty()) {
+            checkHierarchy(actorPrimary, "USER", actionType);
+            return;
+        }
+        for (String targetRole : targetRoles) {
+            checkHierarchy(actorPrimary, targetRole, actionType);
+        }
+    }
+
+    public static List<String> sanitizeRoleList(Collection<String> roleNames) {
+        if (roleNames == null || roleNames.isEmpty()) return List.of("USER");
+        return roleNames.stream()
+                .filter(r -> r != null && !r.isBlank())
+                .map(UserHierarchyHelper::normalizeRoleName)
+                .distinct()
+                .toList();
     }
 
     public static String normalizeRoleName(String roleName) {

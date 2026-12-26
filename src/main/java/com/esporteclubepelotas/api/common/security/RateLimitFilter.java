@@ -70,10 +70,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 allowed = rateLimiterService.tryAcquire("refresh:" + clientIp, 20, ONE_MINUTE_MS);
             } else if (path.endsWith("/auth/register") || path.endsWith("/users/register")) {
                 allowed = rateLimiterService.tryAcquire("register:" + clientIp, 5, ONE_MINUTE_MS);
-            } else if (path.contains("/news/") && path.endsWith("/comments")) {
-                allowed = rateLimiterService.tryAcquire("comment:" + clientIp, 5, ONE_MINUTE_MS);
-            } else if (path.contains("/news/comments/") && path.endsWith("/report")) {
-                allowed = rateLimiterService.tryAcquire("comment-report:" + clientIp, 5, ONE_MINUTE_MS);
             } else if (path.endsWith("/newsletter/subscribe")) {
                 allowed = rateLimiterService.tryAcquire("newsletter:" + clientIp, 5, ONE_MINUTE_MS);
             } else if (path.endsWith("/newsletter/unsubscribe")) {

@@ -31,6 +31,7 @@ public class AdminUpdateUserDto {
     private LocalDate birthDate;
     private String phone;
     private String role;
+    private List<String> roleIds;
     private UserStatus status;
     private String avatarUrl;
     private String password;

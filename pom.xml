@@ -31,6 +31,12 @@
             <artifactId>spring-boot-starter-web</artifactId>
         </dependency>
 
+        <!-- Spring Boot Mail (SMTP dinâmico Microsoft 365 / Gmail / Custom) -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+
         <!-- Spring Boot WebSocket (Atualizações em Tempo Real) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

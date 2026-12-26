@@ -21,7 +21,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/kits/admin")
 @RequiredArgsConstructor
-@PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+@PreAuthorize("@rbac.canWrite(authentication, 'kits', 'KITS')")
 
 public class ClubKitAdminController {
 

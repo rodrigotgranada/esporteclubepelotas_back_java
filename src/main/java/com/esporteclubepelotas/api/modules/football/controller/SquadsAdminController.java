@@ -25,7 +25,7 @@ import java.util.UUID;
 @RequestMapping("/squads/admin")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("hasAuthority('football.manage') or hasRole('ADMIN') or hasRole('OWNER') or hasRole('EDITOR')")
+@PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'EDITOR', 'FOOTBALL')")
 @Tag(name = "Futebol: Elencos (Gestão Administrativa)", description = "CRUD de elencos por temporada, montagem, membros e portal da base")
 public class SquadsAdminController {
 

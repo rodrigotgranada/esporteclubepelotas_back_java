@@ -3,7 +3,6 @@ package com.esporteclubepelotas.api;
 import com.esporteclubepelotas.api.modules.auth.dto.LoginRequestDto;
 import com.esporteclubepelotas.api.modules.news.dto.*;
 import com.esporteclubepelotas.api.modules.news.entity.NewsFeaturedSlot;
-import com.esporteclubepelotas.api.modules.news.entity.NewsReactionType;
 import com.esporteclubepelotas.api.modules.news.entity.NewsStatus;
 import com.esporteclubepelotas.api.modules.news.repository.NewsArticleRepository;
 import com.esporteclubepelotas.api.modules.news.repository.NewsCategoryRepository;
@@ -103,84 +102,6 @@ public class NewsIntegrationTest {
 
         mockMvc.perform(get("/news/" + slug + "/prev-next"))
                 .andExpect(status().isOk());
-    }
-
-    @Test
-    @DisplayName("Torcedor logado deve reagir à matéria e consultar sua reação")
-    void testReactions() throws Exception {
-        String token = obtainToken("torcedor@esporteclubepelotas.com.br", "admin123");
-        String slug = "pelotas-vence-o-classico-farroupilha-por-2-a-0-na-boca-do-lobo";
-
-        ReactNewsDto reactDto = ReactNewsDto.builder()
-                .type(NewsReactionType.WOLF)
-                .build();
-
-        // 1. Reagir com Lobo
-        mockMvc.perform(post("/news/" + slug + "/reactions")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(reactDto)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reactions.wolf").isNumber())
-                .andExpect(jsonPath("$.userReaction").value("wolf"));
-
-        // 2. Consultar minha reação
-        mockMvc.perform(get("/news/" + slug + "/my-reaction")
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userReaction").value("wolf"));
-
-        // 3. Toggle off: desmarcar reação
-        mockMvc.perform(post("/news/" + slug + "/reactions")
-                        .header("Authorization", "Bearer " + token)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(reactDto)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userReaction").doesNotExist());
-    }
-
-    @Test
-    @DisplayName("Torcedor logado deve adicionar comentário e Admin deve moderar")
-    void testCommentsAndModeration() throws Exception {
-        String userToken = obtainToken("torcedor@esporteclubepelotas.com.br", "admin123");
-        String adminToken = obtainToken("admin@esporteclubepelotas.com.br", "admin123");
-        String slug = "pelotas-vence-o-classico-farroupilha-por-2-a-0-na-boca-do-lobo";
-
-        CreateNewsCommentDto commentDto = CreateNewsCommentDto.builder()
-                .content("Bela vitória do Lobo na Boca do Lobo! Rumo ao título!")
-                .build();
-
-        // 1. Adicionar comentário
-        MvcResult commentResult = mockMvc.perform(post("/news/" + slug + "/comments")
-                        .header("Authorization", "Bearer " + userToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(commentDto)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.content").value("Bela vitória do Lobo na Boca do Lobo! Rumo ao título!"))
-                .andReturn();
-
-        JsonNode commentJson = objectMapper.readTree(commentResult.getResponse().getContentAsString());
-        String commentId = commentJson.get("id").asText();
-
-        // 2. Listar comentários públicos da matéria
-        mockMvc.perform(get("/news/" + slug + "/comments?page=1&limit=10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").isArray())
-                .andExpect(jsonPath("$.total").isNumber());
-
-        // 3. Admin modera o status para HIDDEN
-        mockMvc.perform(patch("/news/admin/comments/" + commentId + "/status")
-                        .header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\": \"HIDDEN\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("HIDDEN"));
-
-        // 4. Admin exclui comentário
-        mockMvc.perform(delete("/news/admin/comments/" + commentId)
-                        .header("Authorization", "Bearer " + adminToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
     }
 
     @Test

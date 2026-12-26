@@ -27,7 +27,7 @@ import java.util.UUID;
 @RequestMapping("/admin/symbols")
 @RequiredArgsConstructor
 @Tag(name = "Admin - Símbolos & Mascote", description = "Gestão de mascotes, escudos históricos, bandeira e cores")
-@PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+@PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS', 'HISTORY')")
 
 public class ClubSymbolAdminController {
 

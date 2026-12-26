@@ -24,7 +24,7 @@ import java.util.UUID;
 @RequestMapping("/admin/anthem")
 @RequiredArgsConstructor
 @Tag(name = "Admin - Hino Oficial", description = "Gestão de versões, letras, áudios e histórico do Hino Oficial")
-@PreAuthorize("hasAnyRole('ADMIN', 'OWNER')")
+@PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM', 'HISTORY')")
 
 public class ClubAnthemAdminController {
 

@@ -121,24 +121,12 @@ public class NewsArticle {
     @Builder.Default
     private Long viewsCount = 0L;
 
-    @Column(nullable = false)
-    @Builder.Default
-    private boolean allowReactions = true;
-
-    @Column(nullable = false)
-    @Builder.Default
-    private boolean allowComments = true;
-
     @Column(name = "send_newsletter", nullable = false)
     @Builder.Default
     private boolean sendNewsletter = false;
 
     @Column(name = "newsletter_sent_at")
     private Instant newsletterSentAt;
-
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Builder.Default
-    private NewsReactionsCounter reactions = new NewsReactionsCounter();
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "last_edited_by_id")
