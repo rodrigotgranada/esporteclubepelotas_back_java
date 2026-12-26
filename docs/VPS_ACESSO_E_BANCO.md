@@ -165,3 +165,41 @@ Quando contratar a nova **VPS HostGator (Ubuntu + Docker, porta SSH `22022`)** p
 2. **Crontab:** agende `backup-vps.sh` (diário) e `backup-email-monthly.sh` (mensal) via `crontab -e`.
 3. **GitHub Actions CI/CD:** atualize `VPS_HOST`, `VPS_PORT` (`22022`), `VPS_USER` e `VPS_SSH_KEY` nos dois repositórios do GitHub.
 
+---
+
+## 6. Prompt Pronto para Colar em um Novo Chat na Migração Oficial
+
+Copie o bloco abaixo, preencha os campos entre `<...>` no final e cole em uma nova conversa no Antigravity:
+
+````text
+Olá! Preciso fazer a migração definitiva do Portal do Esporte Clube Pelotas da minha VPS particular para a VPS oficial do clube com o domínio real `ecpelotas.com.br`.
+
+Leia primeiro os arquivos de contexto do workspace:
+1. `.agents/AGENTS.md` (regras globais e quality gate obrigatório)
+2. `backend_java/docs/VPS_ACESSO_E_BANCO.md` (principalmente a Seção 5 — Migração Oficial)
+3. `deploy/README_VPS.md`, `deploy/docker-compose.prod.yml`, `deploy/setup-vps.sh`, `deploy/deploy-prod.sh` e `deploy/.env.prod.example`
+4. `frontend/next.config.ts`, `frontend/src/app/robots.ts`, `frontend/src/app/sitemap.ts`, `frontend/src/app/layout.tsx`, `frontend/src/app/noticias/[slug]/page.tsx`, `frontend/src/features/news/ui/components/NewsSocialShareBar.tsx` e `frontend/src/shared/hooks/useEnvironmentBadge.ts`
+
+Contexto da arquitetura atual (VPS particular / vitrine):
+- Stack: Frontend Next.js (`standalone`) + Backend Java 17 / Spring Boot 3 + PostgreSQL 17 + Caddy (HTTPS automático) + Storage Local em disco (`/app/uploads` no volume Docker `ecpelotas_uploads`, sem Firebase).
+- Multirepo no GitHub (`rodrigotgranada/esporteclubepelotas_back_java` e `rodrigotgranada/esporteclubepelotas_front`).
+- VPS atual (origem): HostGator Ubuntu, IP `143.95.183.21`, porta SSH `22022`, atalho local `pelotas-vps`, domínio provisório `esporteclubepelotas.com.br`.
+- Domínio oficial de destino: `ecpelotas.com.br` (e `api.ecpelotas.com.br`).
+- Atenção crítica ao DNS oficial: o DNS/e-mail de `ecpelotas.com.br` usa `cronos-painel.com` (`ns1/ns2/ns3.cronos-painel.com`, MX `mx.a/b/c/d.cronos-painel.com`, SPF `v=spf1 include:_spf.cronos-painel.com ?all`). NÃO devemos perder nem quebrar os registros MX/TXT de e-mail do clube ao apontar `@`, `www` e `api`.
+
+O que preciso que você faça comigo passo a passo:
+1. Revisar e alinhar eventuais fallbacks restantes no código de `esporteclubepelotas.com.br` para `ecpelotas.com.br`, rodar o Quality Gate (`./mvnw compile -DskipTests` / `npm run lint` + `npm run build`) e preparar a branch `main` + `deploy/`.
+2. Me guiar na configuração de DNS sem derrubar os e-mails `@ecpelotas.com.br`.
+3. Configurar a nova VPS (Swap 2GB, UFW, Docker, `.env.prod` com novos segredos).
+4. Executar a estratégia escolhida abaixo para banco + imagens (`/app/uploads`), garantindo substituição segura apenas dos links HTTP antigos (`https://api.esporteclubepelotas.com.br/uploads/` -> `https://api.ecpelotas.com.br/uploads/`) e permissão do `appuser` no volume, sem alterar `MX`/e-mails.
+5. Subir tudo com HTTPS válido, configurar `cron` de backup diário + backup mensal por e-mail e validar login `/adm/login` + `/gestao` + GitHub Actions CI/CD.
+
+Dados desta migração (preencher antes de enviar):
+- IP da nova VPS oficial: <COLOQUE_O_IP_AQUI>
+- Provedor / Porta SSH da nova VPS: <EX: HostGator Ubuntu, porta 22022>
+- Banco e Imagens: <ESCOLHA: Migrar tudo da VPS 143.95.183.21 OU Começar banco zerado>
+- Onde vamos editar o DNS de ecpelotas.com.br: <EX: no painel cronos-painel.com OU vamos migrar zona DNS para HostGator/Cloudflare>
+- Disparo de e-mails do portal no Gestão: <EX: SMTP @ecpelotas.com.br OU Resend>
+````
+
+
