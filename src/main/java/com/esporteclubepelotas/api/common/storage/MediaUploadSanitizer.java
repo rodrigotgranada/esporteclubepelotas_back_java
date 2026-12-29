@@ -22,7 +22,9 @@ public final class MediaUploadSanitizer {
     public enum MediaKind {
         IMAGE,
         IMAGE_OR_PDF,
-        AUDIO
+        AUDIO,
+        VIDEO,
+        IMAGE_OR_VIDEO
     }
 
     public record ValidatedMedia(byte[] bytes, String extension, String contentType) {}
@@ -129,6 +131,25 @@ public final class MediaUploadSanitizer {
             return audio;
         }
 
+        if (kind == MediaKind.VIDEO) {
+            ValidatedMedia video = detectVideoMagicBytes(bytes);
+            if (video == null) {
+                throw new BusinessException("Formato de vídeo inválido ou não permitido. Utilize apenas MP4, MOV ou WEBM.");
+            }
+            return video;
+        }
+
+        if (kind == MediaKind.IMAGE_OR_VIDEO) {
+            if (detectedImage != null) {
+                return detectedImage;
+            }
+            ValidatedMedia video = detectVideoMagicBytes(bytes);
+            if (video != null) {
+                return video;
+            }
+            throw new BusinessException("Formato de mídia inválido. Envie imagem (PNG, JPG, WEBP, GIF) ou vídeo (MP4, MOV, WEBM).");
+        }
+
         throw new BusinessException("Tipo de mídia não suportado.");
     }
 
@@ -182,6 +203,24 @@ public final class MediaUploadSanitizer {
         // MP4/M4A: ....ftyp
         if (b.length >= 8 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') {
             return new ValidatedMedia(b, "m4a", "audio/mp4");
+        }
+        return null;
+    }
+
+    private static ValidatedMedia detectVideoMagicBytes(byte[] b) {
+        // WEBM: 1A 45 DF A3 (EBML)
+        if (b.length >= 4
+                && (b[0] & 0xFF) == 0x1A && b[1] == 0x45
+                && (b[2] & 0xFF) == 0xDF && (b[3] & 0xFF) == 0xA3) {
+            return new ValidatedMedia(b, "webm", "video/webm");
+        }
+        // MP4 / MOV: ....ftyp<brand>
+        if (b.length >= 12 && b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') {
+            String brand = new String(Arrays.copyOfRange(b, 8, 12), StandardCharsets.US_ASCII);
+            if ("qt  ".equals(brand)) {
+                return new ValidatedMedia(b, "mov", "video/quicktime");
+            }
+            return new ValidatedMedia(b, "mp4", "video/mp4");
         }
         return null;
     }

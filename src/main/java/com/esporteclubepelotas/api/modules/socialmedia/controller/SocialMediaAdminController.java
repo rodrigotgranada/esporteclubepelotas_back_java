@@ -95,14 +95,14 @@ public class SocialMediaAdminController {
         return ResponseEntity.ok(socialMediaService.validateChannelCredentials(platform));
     }
 
-    @PostMapping(value = "/upload-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = {"/upload-image", "/upload-media"}, consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("@rbac.canWrite(authentication, 'social_media', 'EDITOR', 'SOCIAL_MEDIA')")
-    @Operation(summary = "Upload da arte recortada ou customizada para postagem social")
+    @Operation(summary = "Upload de imagem (PNG/JPG/WEBP) ou vídeo (MP4/MOV/WEBM) para postagem social")
     public ResponseEntity<Map<String, String>> uploadImage(
             @RequestParam(value = "file", required = false) MultipartFile file
     ) {
         systemModuleService.requireModuleActive("social_media", "Redes Sociais");
-        return ResponseEntity.ok(socialMediaService.uploadImage(file));
+        return ResponseEntity.ok(socialMediaService.uploadMedia(file));
     }
 
     @GetMapping("/posts")
