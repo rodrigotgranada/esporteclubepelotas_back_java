@@ -65,6 +65,21 @@ public class SettingController {
         return ResponseEntity.ok(settingService.uploadStandaloneLogo(target));
     }
 
+    @PostMapping(value = "/upload-coming-soon", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @SecurityRequirement(name = "bearerAuth")
+    @PreAuthorize("@rbac.hasAnyRole(authentication, 'OWNER')")
+    @Operation(summary = "Upload prévio da imagem de modo Em Breve (Exclusivo OWNER)")
+    public ResponseEntity<Map<String, String>> uploadComingSoonImage(
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @RequestParam(value = "image", required = false) MultipartFile image
+    ) {
+        MultipartFile target = file != null ? file : image;
+        if (target == null || target.isEmpty()) {
+            throw new IllegalArgumentException("O arquivo de imagem 'Em Breve' é obrigatório.");
+        }
+        return ResponseEntity.ok(settingService.uploadComingSoonImage(target));
+    }
+
     @PutMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @AuditLog(module = "SETTINGS", action = "UPDATE_SETTINGS", description = "Atualização de configurações gerais (multipart)")
     @SecurityRequirement(name = "bearerAuth")

@@ -36,6 +36,10 @@ public class SettingUpdateDto {
     private Boolean storeIsOnlineActive;
     private Boolean newsletterIsActive;
     private Boolean publicAuthEnabled;
+    private Boolean comingSoonEnabled;
+
+    @Size(max = 1000, message = "A URL da imagem 'Em Breve' deve ter no máximo 1000 caracteres.")
+    private String comingSoonImageUrl;
     private Boolean developerCreditEnabled;
 
     @Size(max = 120, message = "O nome de exibição do desenvolvedor deve ter no máximo 120 caracteres.")
