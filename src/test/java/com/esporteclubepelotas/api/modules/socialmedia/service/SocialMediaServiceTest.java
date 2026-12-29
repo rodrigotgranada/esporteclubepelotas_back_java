@@ -1,11 +1,15 @@
 package com.esporteclubepelotas.api.modules.socialmedia.service;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
+import com.esporteclubepelotas.api.common.security.SecretCryptoService;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.CreateSocialPostDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialChannelCredentialsDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialCredentialValidationDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialPostDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelCredentialsDto;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
@@ -13,14 +17,18 @@ import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPublishMode;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialTargetStatus;
 import com.esporteclubepelotas.api.modules.socialmedia.repository.SocialChannelRepository;
 import com.esporteclubepelotas.api.modules.socialmedia.repository.SocialPostRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,6 +47,8 @@ class SocialMediaServiceTest {
     @Mock
     private PortalWebSocketHandler webSocketHandler;
 
+    private SecretCryptoService cryptoService;
+    private SocialChannelCredentialValidator credentialValidator;
     private SocialChannelPublisher channelPublisher;
     private SocialMediaService socialMediaService;
 
@@ -48,13 +58,20 @@ class SocialMediaServiceTest {
 
     @BeforeEach
     void setUp() {
+        cryptoService = new SecretCryptoService();
+        ReflectionTestUtils.setField(cryptoService, "rawSecret", "unit-test-encryption-secret-ecpelotas-1908");
+        cryptoService.init();
+
+        credentialValidator = spy(new SocialChannelCredentialValidator(cryptoService, new ObjectMapper()));
         channelPublisher = new SocialChannelPublisher();
         socialMediaService = new SocialMediaService(
                 channelRepository,
                 postRepository,
                 channelPublisher,
                 storageService,
-                webSocketHandler
+                webSocketHandler,
+                cryptoService,
+                credentialValidator
         );
 
         fbChannel = SocialChannel.builder()
@@ -146,5 +163,69 @@ class SocialMediaServiceTest {
                 .build();
 
         assertThrows(BusinessException.class, () -> socialMediaService.createPost(blobDto, null));
+    }
+
+    @Test
+    void updateChannelCredentials_encryptsSecretsMasksResponseAndValidatesLiveRequirements() {
+        when(channelRepository.findByPlatform(SocialPlatform.FACEBOOK)).thenReturn(Optional.of(fbChannel));
+        when(channelRepository.save(any(SocialChannel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UpdateSocialChannelCredentialsDto dto = UpdateSocialChannelCredentialsDto.builder()
+                .publishMode(SocialPublishMode.PREVIEW)
+                .appId("1234567890")
+                .appSecret("super-meta-app-secret-key")
+                .externalAccountId("9988776655")
+                .accessToken("EAA_LONG_LIVED_FACEBOOK_PAGE_TOKEN")
+                .apiVersion("v21.0")
+                .build();
+
+        SocialChannelCredentialsDto saved = socialMediaService.updateChannelCredentials(SocialPlatform.FACEBOOK, dto);
+
+        assertEquals("1234567890", saved.getAppId());
+        assertEquals("9988776655", saved.getExternalAccountId());
+        assertTrue(saved.isHasAppSecret());
+        assertTrue(saved.isHasAccessToken());
+        assertTrue(saved.isConnected());
+        assertFalse(saved.getAppSecretMasked().contains("super-meta-app-secret-key"));
+        assertFalse(saved.getAccessTokenMasked().contains("EAA_LONG_LIVED"));
+        assertTrue(fbChannel.getEncryptedAppSecret().startsWith("enc:v1:"));
+        assertTrue(fbChannel.getEncryptedAccessToken().startsWith("enc:v1:"));
+
+        // Limpa o token e tenta ativar LIVE -> deve rejeitar por falta do Access Token
+        UpdateSocialChannelCredentialsDto invalidLiveDto = UpdateSocialChannelCredentialsDto.builder()
+                .publishMode(SocialPublishMode.LIVE)
+                .clearAccessToken(true)
+                .build();
+
+        assertThrows(BusinessException.class,
+                () -> socialMediaService.updateChannelCredentials(SocialPlatform.FACEBOOK, invalidLiveDto));
+    }
+
+    @Test
+    void validateChannelCredentials_updatesLastValidatedAtWhenRemoteCheckPasses() {
+        fbChannel.setAppId("meta-app-1");
+        fbChannel.setEncryptedAppSecret(cryptoService.encrypt("secret-meta-1"));
+        fbChannel.setExternalAccountId("page-1");
+        fbChannel.setEncryptedAccessToken(cryptoService.encrypt("token-meta-1"));
+        when(channelRepository.findByPlatform(SocialPlatform.FACEBOOK)).thenReturn(Optional.of(fbChannel));
+        when(channelRepository.save(any(SocialChannel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        doReturn(SocialCredentialValidationDto.builder()
+                .valid(true)
+                .platform(SocialPlatform.FACEBOOK)
+                .publishMode(SocialPublishMode.PREVIEW)
+                .remoteChecked(true)
+                .accountLabel("Esporte Clube Pelotas")
+                .message("Conexão validada")
+                .validatedAt(Instant.parse("2026-12-29T20:00:00Z"))
+                .build())
+                .when(credentialValidator)
+                .validate(fbChannel);
+
+        SocialCredentialValidationDto result = socialMediaService.validateChannelCredentials(SocialPlatform.FACEBOOK);
+
+        assertTrue(result.isValid());
+        assertEquals(Instant.parse("2026-12-29T20:00:00Z"), fbChannel.getLastValidatedAt());
+        verify(webSocketHandler).broadcastAfterCommit("social-media", "CHANNEL_VALIDATED", "FACEBOOK");
     }
 }

@@ -44,6 +44,21 @@ public class SocialChannel {
     @Column(name = "external_account_id", length = 120)
     private String externalAccountId;
 
+    @Column(name = "app_id", length = 160)
+    private String appId;
+
+    @Column(name = "encrypted_app_secret", columnDefinition = "TEXT")
+    private String encryptedAppSecret;
+
+    @Column(name = "api_version", length = 30)
+    private String apiVersion;
+
+    @Column(name = "redirect_uri", length = 500)
+    private String redirectUri;
+
+    @Column(name = "default_privacy_level", length = 40)
+    private String defaultPrivacyLevel;
+
     @Column(name = "encrypted_access_token", columnDefinition = "TEXT")
     private String encryptedAccessToken;
 
@@ -52,6 +67,9 @@ public class SocialChannel {
 
     @Column(name = "token_expires_at")
     private Instant tokenExpiresAt;
+
+    @Column(name = "last_validated_at")
+    private Instant lastValidatedAt;
 
     @Column(name = "bio_link_cta", length = 255)
     private String bioLinkCta;
