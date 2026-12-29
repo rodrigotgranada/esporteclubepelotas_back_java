@@ -42,6 +42,8 @@ public class SettingResponseDto {
     private Boolean storeIsOnlineActive;
     private Boolean newsletterIsActive;
     private Boolean publicAuthEnabled;
+    private Boolean comingSoonEnabled;
+    private String comingSoonImageUrl;
     private Boolean developerCreditEnabled;
     private String developerCreditName;
     private String developerCreditUrl;
@@ -77,6 +79,8 @@ public class SettingResponseDto {
                 .storeIsOnlineActive(setting.getStoreIsOnlineActive() != null ? setting.getStoreIsOnlineActive() : false)
                 .newsletterIsActive(setting.getNewsletterIsActive() != null ? setting.getNewsletterIsActive() : true)
                 .publicAuthEnabled(setting.getPublicAuthEnabled() != null ? setting.getPublicAuthEnabled() : true)
+                .comingSoonEnabled(Boolean.TRUE.equals(setting.getComingSoonEnabled()))
+                .comingSoonImageUrl(setting.getComingSoonImageUrl())
                 .developerCreditEnabled(Boolean.TRUE.equals(setting.getDeveloperCreditEnabled()))
                 .developerCreditName(setting.getDeveloperCreditName())
                 .developerCreditUrl(setting.getDeveloperCreditUrl())

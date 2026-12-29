@@ -115,6 +115,13 @@ public class Setting {
     private Boolean publicAuthEnabled = true;
 
     @Builder.Default
+    @Column(name = "coming_soon_enabled", nullable = false)
+    private Boolean comingSoonEnabled = false;
+
+    @Column(name = "coming_soon_image_url", columnDefinition = "TEXT")
+    private String comingSoonImageUrl;
+
+    @Builder.Default
     @Column(name = "developer_credit_enabled", nullable = false)
     private Boolean developerCreditEnabled = false;
 

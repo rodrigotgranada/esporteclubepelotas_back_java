@@ -64,6 +64,21 @@ public class SettingService {
         return Map.of("url", logoUrl);
     }
 
+    public Map<String, String> uploadComingSoonImage(MultipartFile file) {
+        if (!isCurrentUserOwner()) {
+            throw new ForbiddenException("Apenas o usuário OWNER pode enviar a imagem do modo Em Breve.");
+        }
+        String imageUrl = MediaUploadSanitizer.uploadAndVerify(
+                file,
+                "settings/coming-soon",
+                "coming-soon-" + System.currentTimeMillis() + ".png",
+                MediaUploadSanitizer.MediaKind.IMAGE,
+                storageService,
+                "Falha ao enviar imagem do modo Em Breve."
+        );
+        return Map.of("url", imageUrl);
+    }
+
     @CacheEvict(value = "publicSettings", allEntries = true)
     public SettingResponseDto updateSettings(SettingUpdateDto dto, MultipartFile logoFile) {
         enforceSettingsScopePermission(dto, logoFile);
@@ -123,6 +138,7 @@ public class SettingService {
                 if (dto.getNewsletterIsActive() != null) setting.setNewsletterIsActive(dto.getNewsletterIsActive());
                 if (dto.getPublicAuthEnabled() != null) setting.setPublicAuthEnabled(dto.getPublicAuthEnabled());
 
+                applyComingSoonUpdates(setting, dto);
                 applyDeveloperCreditUpdates(setting, dto);
             }
 
@@ -237,6 +253,34 @@ public class SettingService {
         return settingRepository.save(setting);
     }
 
+    private void applyComingSoonUpdates(Setting setting, SettingUpdateDto dto) {
+        boolean hasComingSoonUpdate = dto.getComingSoonEnabled() != null
+                || dto.getComingSoonImageUrl() != null;
+        if (!hasComingSoonUpdate) {
+            return;
+        }
+
+        if (!isCurrentUserOwner()) {
+            throw new ForbiddenException("Apenas o usuário OWNER pode alterar as configurações do modo Em Breve.");
+        }
+
+        if (dto.getComingSoonImageUrl() != null && !MediaUploadSanitizer.isBlobUrl(dto.getComingSoonImageUrl())) {
+            setting.setComingSoonImageUrl(MediaUploadSanitizer.sanitizeNullableUrl(dto.getComingSoonImageUrl()));
+        }
+
+        if (dto.getComingSoonEnabled() != null) {
+            setting.setComingSoonEnabled(dto.getComingSoonEnabled());
+        }
+
+        if (Boolean.TRUE.equals(setting.getComingSoonEnabled())
+                && (setting.getComingSoonImageUrl() == null || setting.getComingSoonImageUrl().isBlank())) {
+            throw new BusinessException(
+                    "Envie a imagem 'Em Breve' antes de ativar o modo de lançamento.",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+    }
+
     private void applyDeveloperCreditUpdates(Setting setting, SettingUpdateDto dto) {
         boolean hasCreditUpdate = dto.getDeveloperCreditEnabled() != null
                 || dto.getDeveloperCreditName() != null
@@ -307,6 +351,8 @@ public class SettingService {
                 || dto.getYouthTryouts() != null
                 || dto.getNewsletterIsActive() != null
                 || dto.getPublicAuthEnabled() != null
+                || dto.getComingSoonEnabled() != null
+                || dto.getComingSoonImageUrl() != null
                 || dto.getDeveloperCreditEnabled() != null
                 || dto.getDeveloperCreditName() != null
                 || dto.getDeveloperCreditUrl() != null;
