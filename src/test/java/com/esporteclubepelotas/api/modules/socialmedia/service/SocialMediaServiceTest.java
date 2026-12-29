@@ -3,6 +3,7 @@ package com.esporteclubepelotas.api.modules.socialmedia.service;
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.security.SecretCryptoService;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
+import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.CreateSocialPostDto;
@@ -12,6 +13,7 @@ import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialPostDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelCredentialsDto;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPublishMode;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialTargetStatus;
@@ -227,5 +229,28 @@ class SocialMediaServiceTest {
         assertTrue(result.isValid());
         assertEquals(Instant.parse("2026-12-29T20:00:00Z"), fbChannel.getLastValidatedAt());
         verify(webSocketHandler).broadcastAfterCommit("social-media", "CHANNEL_VALIDATED", "FACEBOOK");
+    }
+
+    @Test
+    void createPost_preservesVideoMediaTypeAndSanitizerValidatesMp4MagicBytes() {
+        byte[] validMp4Header = new byte[]{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'm', 'p', '4', '2'};
+        var validated = MediaUploadSanitizer.validateBytes(validMp4Header, MediaUploadSanitizer.MediaKind.VIDEO);
+        assertEquals("mp4", validated.extension());
+        assertEquals("video/mp4", validated.contentType());
+
+        byte[] invalidScript = "<html><script>alert(1)</script></html>".getBytes();
+        assertThrows(BusinessException.class,
+                () -> MediaUploadSanitizer.validateBytes(invalidScript, MediaUploadSanitizer.MediaKind.IMAGE_OR_VIDEO));
+
+        CreateSocialPostDto videoDto = CreateSocialPostDto.builder()
+                .articleUrl("https://ecpelotas.com.br/noticias/treino-lobo")
+                .imageUrl("/uploads/social-media/treino.mp4")
+                .mediaType(SocialMediaType.VIDEO)
+                .caption("Bastidores do treino!")
+                .platforms(List.of(SocialPlatform.INSTAGRAM))
+                .build();
+
+        SocialPostDto result = socialMediaService.createPost(videoDto, null);
+        assertEquals(SocialMediaType.VIDEO, result.getMediaType());
     }
 }

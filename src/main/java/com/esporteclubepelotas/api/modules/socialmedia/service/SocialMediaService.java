@@ -17,6 +17,7 @@ import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelDt
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPostTarget;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPublishMode;
 import com.esporteclubepelotas.api.modules.socialmedia.repository.SocialChannelRepository;
@@ -85,15 +86,21 @@ public class SocialMediaService {
     }
 
     public Map<String, String> uploadImage(MultipartFile file) {
+        return uploadMedia(file);
+    }
+
+    public Map<String, String> uploadMedia(MultipartFile file) {
+        var validated = MediaUploadSanitizer.validateFile(file, MediaUploadSanitizer.MediaKind.IMAGE_OR_VIDEO);
         String url = MediaUploadSanitizer.uploadAndVerify(
                 file,
                 "social-media",
-                "social-post-" + System.currentTimeMillis() + ".png",
-                MediaUploadSanitizer.MediaKind.IMAGE,
+                "social-post-" + System.currentTimeMillis() + "." + validated.extension(),
+                MediaUploadSanitizer.MediaKind.IMAGE_OR_VIDEO,
                 storageService,
-                "Falha ao enviar arte da postagem social."
+                "Falha ao enviar mídia da postagem social."
         );
-        return Map.of("url", url);
+        String mediaType = validated.contentType().startsWith("video/") ? "VIDEO" : "IMAGE";
+        return Map.of("url", url, "mediaType", mediaType);
     }
 
     @Transactional(readOnly = true)
@@ -151,6 +158,7 @@ public class SocialMediaService {
                 .newsTitle(dto.getNewsTitle() != null && !dto.getNewsTitle().isBlank() ? dto.getNewsTitle().trim() : null)
                 .articleUrl(cleanArticleUrl)
                 .imageUrl(cleanImageUrl)
+                .mediaType(dto.getMediaType() != null ? dto.getMediaType() : SocialMediaType.IMAGE)
                 .caption(dto.getCaption().trim())
                 .createdByUserId(principal != null ? principal.getId() : null)
                 .createdByName(principal != null ? principal.getName() : "Gestão")
