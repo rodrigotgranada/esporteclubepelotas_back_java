@@ -2,13 +2,17 @@ package com.esporteclubepelotas.api.modules.socialmedia.service;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.exception.ResourceNotFoundException;
+import com.esporteclubepelotas.api.common.security.SecretCryptoService;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.common.storage.MediaUploadSanitizer;
 import com.esporteclubepelotas.api.common.storage.StorageService;
 import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.CreateSocialPostDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialChannelCredentialsDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialChannelDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialCredentialValidationDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialPostDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelCredentialsDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelDto;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
@@ -35,6 +39,8 @@ public class SocialMediaService {
     private final SocialChannelPublisher channelPublisher;
     private final StorageService storageService;
     private final PortalWebSocketHandler webSocketHandler;
+    private final SecretCryptoService cryptoService;
+    private final SocialChannelCredentialValidator credentialValidator;
 
     @Transactional(readOnly = true)
     public List<SocialChannelDto> listChannels() {
@@ -187,6 +193,146 @@ public class SocialMediaService {
         return SocialPostDto.fromEntity(saved);
     }
 
+    @Transactional(readOnly = true)
+    public List<SocialChannelCredentialsDto> listChannelCredentials() {
+        ensureDefaultChannelsSeeded();
+        return channelRepository.findAllByOrderByPlatformAsc().stream()
+                .map(this::toCredentialsDto)
+                .toList();
+    }
+
+    @Transactional
+    public SocialChannelCredentialsDto updateChannelCredentials(
+            SocialPlatform platform,
+            UpdateSocialChannelCredentialsDto dto
+    ) {
+        ensureDefaultChannelsSeeded();
+        SocialChannel channel = channelRepository.findByPlatform(platform)
+                .orElseThrow(() -> new ResourceNotFoundException("Canal social não encontrado: " + platform));
+
+        if (dto.getEnabled() != null) {
+            channel.setEnabled(dto.getEnabled());
+        }
+        if (dto.getPublishMode() != null) {
+            channel.setPublishMode(dto.getPublishMode());
+        }
+        if (dto.getDisplayName() != null && !dto.getDisplayName().isBlank()) {
+            channel.setDisplayName(dto.getDisplayName().trim());
+        }
+        if (dto.getAccountHandle() != null) {
+            channel.setAccountHandle(trimToNull(dto.getAccountHandle()));
+        }
+        if (dto.getBioLinkCta() != null) {
+            channel.setBioLinkCta(trimToNull(dto.getBioLinkCta()));
+        }
+        if (dto.getAppId() != null) {
+            channel.setAppId(trimToNull(dto.getAppId()));
+        }
+        if (Boolean.TRUE.equals(dto.getClearAppSecret())) {
+            channel.setEncryptedAppSecret(null);
+        }
+        if (dto.getAppSecret() != null && !dto.getAppSecret().isBlank()) {
+            channel.setEncryptedAppSecret(cryptoService.encrypt(dto.getAppSecret()));
+        }
+        if (dto.getExternalAccountId() != null) {
+            channel.setExternalAccountId(trimToNull(dto.getExternalAccountId()));
+        }
+        if (Boolean.TRUE.equals(dto.getClearAccessToken())) {
+            channel.setEncryptedAccessToken(null);
+        }
+        if (dto.getAccessToken() != null && !dto.getAccessToken().isBlank()) {
+            channel.setEncryptedAccessToken(cryptoService.encrypt(dto.getAccessToken()));
+        }
+        if (Boolean.TRUE.equals(dto.getClearRefreshToken())) {
+            channel.setEncryptedRefreshToken(null);
+        }
+        if (dto.getRefreshToken() != null && !dto.getRefreshToken().isBlank()) {
+            channel.setEncryptedRefreshToken(cryptoService.encrypt(dto.getRefreshToken()));
+        }
+        if (dto.getApiVersion() != null) {
+            channel.setApiVersion(trimToNull(dto.getApiVersion()));
+        }
+        if (dto.getRedirectUri() != null) {
+            channel.setRedirectUri(trimToNull(dto.getRedirectUri()));
+        }
+        if (dto.getDefaultPrivacyLevel() != null) {
+            channel.setDefaultPrivacyLevel(trimToNull(dto.getDefaultPrivacyLevel()));
+        }
+        if (dto.getTokenExpiresAt() != null) {
+            channel.setTokenExpiresAt(dto.getTokenExpiresAt());
+        }
+
+        if (channel.getPublishMode() == SocialPublishMode.LIVE) {
+            List<String> missing = credentialValidator.findMissingRequiredFields(channel);
+            if (!missing.isEmpty()) {
+                throw new BusinessException(
+                        "Para ativar o modo Produção (LIVE) no " + channel.getDisplayName()
+                                + ", preencha: " + String.join(", ", missing) + ".",
+                        HttpStatus.BAD_REQUEST
+                );
+            }
+        }
+
+        SocialChannel saved = channelRepository.save(channel);
+        webSocketHandler.broadcastAfterCommit("social-media", "CHANNEL_CREDENTIALS_UPDATED", platform.name());
+        return toCredentialsDto(saved);
+    }
+
+    @Transactional
+    public SocialCredentialValidationDto validateChannelCredentials(SocialPlatform platform) {
+        ensureDefaultChannelsSeeded();
+        SocialChannel channel = channelRepository.findByPlatform(platform)
+                .orElseThrow(() -> new ResourceNotFoundException("Canal social não encontrado: " + platform));
+        SocialCredentialValidationDto result = credentialValidator.validate(channel);
+        if (result.isValid()) {
+            channel.setLastValidatedAt(result.getValidatedAt());
+            channelRepository.save(channel);
+            webSocketHandler.broadcastAfterCommit("social-media", "CHANNEL_VALIDATED", platform.name());
+        }
+        return result;
+    }
+
+    private SocialChannelCredentialsDto toCredentialsDto(SocialChannel entity) {
+        String plainSecret = cryptoService.decryptOrNull(entity.getEncryptedAppSecret());
+        String plainToken = cryptoService.decryptOrNull(entity.getEncryptedAccessToken());
+        String plainRefresh = cryptoService.decryptOrNull(entity.getEncryptedRefreshToken());
+
+        boolean hasAppSecret = plainSecret != null && !plainSecret.isBlank();
+        boolean hasAccessToken = plainToken != null && !plainToken.isBlank();
+        boolean hasRefreshToken = plainRefresh != null && !plainRefresh.isBlank();
+
+        return SocialChannelCredentialsDto.builder()
+                .id(entity.getId())
+                .platform(entity.getPlatform())
+                .displayName(entity.getDisplayName())
+                .enabled(entity.isEnabled())
+                .publishMode(entity.getPublishMode())
+                .accountHandle(entity.getAccountHandle())
+                .bioLinkCta(entity.getBioLinkCta())
+                .appId(entity.getAppId())
+                .hasAppSecret(hasAppSecret)
+                .appSecretMasked(cryptoService.maskSecret(plainSecret))
+                .externalAccountId(entity.getExternalAccountId())
+                .hasAccessToken(hasAccessToken)
+                .accessTokenMasked(cryptoService.maskSecret(plainToken))
+                .hasRefreshToken(hasRefreshToken)
+                .refreshTokenMasked(cryptoService.maskSecret(plainRefresh))
+                .apiVersion(entity.getApiVersion())
+                .redirectUri(entity.getRedirectUri())
+                .defaultPrivacyLevel(entity.getDefaultPrivacyLevel())
+                .tokenExpiresAt(entity.getTokenExpiresAt())
+                .lastValidatedAt(entity.getLastValidatedAt())
+                .connected(hasAccessToken)
+                .updatedAt(entity.getUpdatedAt())
+                .build();
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     @Transactional
     public void deletePost(UUID id) {
         SocialPost post = postRepository.findById(id)
@@ -217,6 +363,8 @@ public class SocialMediaService {
                     .publishMode(SocialPublishMode.PREVIEW)
                     .accountHandle(handle)
                     .bioLinkCta(cta)
+                    .apiVersion(platform == SocialPlatform.TIKTOK ? "v2" : "v21.0")
+                    .defaultPrivacyLevel(platform == SocialPlatform.TIKTOK ? "SELF_ONLY" : null)
                     .build());
         }
     }

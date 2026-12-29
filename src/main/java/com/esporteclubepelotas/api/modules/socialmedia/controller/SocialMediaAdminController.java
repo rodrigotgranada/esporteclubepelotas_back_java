@@ -4,8 +4,11 @@ import com.esporteclubepelotas.api.common.security.CurrentUser;
 import com.esporteclubepelotas.api.common.security.UserPrincipal;
 import com.esporteclubepelotas.api.modules.audit.annotation.AuditLog;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.CreateSocialPostDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialChannelCredentialsDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialChannelDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialCredentialValidationDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.SocialPostDto;
+import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelCredentialsDto;
 import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelDto;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import com.esporteclubepelotas.api.modules.socialmedia.service.SocialMediaService;
@@ -62,6 +65,34 @@ public class SocialMediaAdminController {
     ) {
         systemModuleService.requireModuleActive("social_media", "Redes Sociais");
         return ResponseEntity.ok(socialMediaService.updateChannel(platform, dto));
+    }
+
+    @GetMapping("/channels/credentials")
+    @PreAuthorize("@rbac.hasAnyRole(authentication, 'OWNER')")
+    @Operation(summary = "Consultar configurações e credenciais mascaradas dos apps Meta e TikTok (OWNER)")
+    public ResponseEntity<List<SocialChannelCredentialsDto>> listChannelCredentials() {
+        return ResponseEntity.ok(socialMediaService.listChannelCredentials());
+    }
+
+    @PutMapping("/channels/{platform}/credentials")
+    @PreAuthorize("@rbac.hasAnyRole(authentication, 'OWNER')")
+    @AuditLog(module = "SOCIAL_MEDIA", action = "UPDATE_SOCIAL_CREDENTIALS", description = "Atualizar credenciais criptografadas da rede social")
+    @Operation(summary = "Salvar e criptografar credenciais de aplicativo Meta ou TikTok por rede (OWNER)")
+    public ResponseEntity<SocialChannelCredentialsDto> updateChannelCredentials(
+            @PathVariable SocialPlatform platform,
+            @Valid @RequestBody UpdateSocialChannelCredentialsDto dto
+    ) {
+        return ResponseEntity.ok(socialMediaService.updateChannelCredentials(platform, dto));
+    }
+
+    @PostMapping("/channels/{platform}/credentials/validate")
+    @PreAuthorize("@rbac.hasAnyRole(authentication, 'OWNER')")
+    @AuditLog(module = "SOCIAL_MEDIA", action = "VALIDATE_SOCIAL_CREDENTIALS", description = "Validar conexão das credenciais da rede social")
+    @Operation(summary = "Testar e validar credenciais configuradas na API oficial da rede (OWNER)")
+    public ResponseEntity<SocialCredentialValidationDto> validateChannelCredentials(
+            @PathVariable SocialPlatform platform
+    ) {
+        return ResponseEntity.ok(socialMediaService.validateChannelCredentials(platform));
     }
 
     @PostMapping(value = "/upload-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
