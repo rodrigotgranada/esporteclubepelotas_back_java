@@ -146,59 +146,81 @@ public class PermissionGroupsAndModuleAccessIntegrationTest {
 
         JsonNode accessNode = objectMapper.readTree(accessRes.getResponse().getContentAsString());
         String editorRoleId = null;
+        boolean originalEditorAdmin = true;
+        List<String> originalEditorActions = new java.util.ArrayList<>();
         for (JsonNode r : accessNode.get("roles")) {
             if ("EDITOR".equalsIgnoreCase(r.get("name").asText())) {
                 editorRoleId = r.get("roleId").asText();
+                originalEditorAdmin = r.path("canAccessAdmin").asBoolean(true);
+                for (JsonNode actionNode : r.path("actions")) {
+                    originalEditorActions.add(actionNode.asText());
+                }
                 break;
             }
         }
         assertThat(editorRoleId).isNotBlank();
 
-        // OWNER concede apenas leitura (read) e atualização (update) no módulo idols para EDITOR
-        Map<String, Object> payload = Map.of(
-                "isActive", true,
-                "roleGrants", List.of(Map.of(
-                        "roleId", editorRoleId,
-                        "canAccessAdmin", true,
-                        "actions", List.of("read", "update")
-                ))
-        );
+        try {
+            // OWNER concede apenas leitura (read) e atualização (update) no módulo idols para EDITOR
+            Map<String, Object> payload = Map.of(
+                    "isActive", true,
+                    "roleGrants", List.of(Map.of(
+                            "roleId", editorRoleId,
+                            "canAccessAdmin", true,
+                            "actions", List.of("read", "update")
+                    ))
+            );
 
-        MvcResult updatedAccess = mockMvc.perform(put("/admin/modules/" + idolsModuleId + "/access")
-                        .header("Authorization", "Bearer " + ownerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(payload)))
-                .andExpect(status().isOk())
-                .andReturn();
+            MvcResult updatedAccess = mockMvc.perform(put("/admin/modules/" + idolsModuleId + "/access")
+                            .header("Authorization", "Bearer " + ownerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(payload)))
+                    .andExpect(status().isOk())
+                    .andReturn();
 
-        boolean verifiedEditorGrants = false;
-        for (JsonNode r : objectMapper.readTree(updatedAccess.getResponse().getContentAsString()).get("roles")) {
-            if (editorRoleId.equals(r.get("roleId").asText())) {
-                assertThat(r.get("actions").toString()).contains("read", "update");
-                assertThat(r.get("actions").toString()).doesNotContain("create", "delete");
-                verifiedEditorGrants = true;
+            boolean verifiedEditorGrants = false;
+            for (JsonNode r : objectMapper.readTree(updatedAccess.getResponse().getContentAsString()).get("roles")) {
+                if (editorRoleId.equals(r.get("roleId").asText())) {
+                    assertThat(r.get("actions").toString()).contains("read", "update");
+                    assertThat(r.get("actions").toString()).doesNotContain("create", "delete");
+                    verifiedEditorGrants = true;
+                }
             }
+            assertThat(verifiedEditorGrants).isTrue();
+
+            // Token antigo do EDITOR foi revogado pelo tokenVersion++ ao tentar bater em rota autenticada
+            mockMvc.perform(get("/users/me")
+                            .header("Authorization", "Bearer " + oldEditorToken))
+                    .andExpect(status().isUnauthorized());
+
+            // Novo login do EDITOR traz exatamente as novas permissões sincronizadas
+            LoginRequestDto editorLoginDto = LoginRequestDto.builder()
+                    .cpf("editor@esporteclubepelotas.com.br")
+                    .password("admin123")
+                    .build();
+            MvcResult freshLoginRes = mockMvc.perform(post("/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(editorLoginDto)))
+                    .andExpect(status().isOk())
+                    .andReturn();
+
+            JsonNode freshLoginJson = objectMapper.readTree(freshLoginRes.getResponse().getContentAsString());
+            assertThat(freshLoginJson.get("user").get("permissions").toString()).contains("idols.read", "idols.update");
+            assertThat(freshLoginJson.get("user").get("permissions").toString()).doesNotContain("idols.delete");
+        } finally {
+            Map<String, Object> restorePayload = Map.of(
+                    "isActive", true,
+                    "roleGrants", List.of(Map.of(
+                            "roleId", editorRoleId,
+                            "canAccessAdmin", originalEditorAdmin,
+                            "actions", originalEditorActions
+                    ))
+            );
+            mockMvc.perform(put("/admin/modules/" + idolsModuleId + "/access")
+                            .header("Authorization", "Bearer " + ownerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(restorePayload)))
+                    .andExpect(status().isOk());
         }
-        assertThat(verifiedEditorGrants).isTrue();
-
-        // Token antigo do EDITOR foi revogado pelo tokenVersion++ ao tentar bater em rota autenticada
-        mockMvc.perform(get("/users/me")
-                        .header("Authorization", "Bearer " + oldEditorToken))
-                .andExpect(status().isUnauthorized());
-
-        // Novo login do EDITOR traz exatamente as novas permissões sincronizadas
-        LoginRequestDto editorLoginDto = LoginRequestDto.builder()
-                .cpf("editor@esporteclubepelotas.com.br")
-                .password("admin123")
-                .build();
-        MvcResult freshLoginRes = mockMvc.perform(post("/auth/login")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(editorLoginDto)))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        JsonNode freshLoginJson = objectMapper.readTree(freshLoginRes.getResponse().getContentAsString());
-        assertThat(freshLoginJson.get("user").get("permissions").toString()).contains("idols.read", "idols.update");
-        assertThat(freshLoginJson.get("user").get("permissions").toString()).doesNotContain("idols.delete");
     }
 }
