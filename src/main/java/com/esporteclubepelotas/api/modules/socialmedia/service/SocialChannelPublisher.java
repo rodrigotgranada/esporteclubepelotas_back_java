@@ -4,6 +4,7 @@ import com.esporteclubepelotas.api.common.security.SecretCryptoService;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlacement;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPublishMode;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialTargetStatus;
@@ -160,14 +161,19 @@ public class SocialChannelPublisher {
         }
 
         boolean isVideo = post.getMediaType() == SocialMediaType.VIDEO;
+        boolean isStory = post.getPlacement() == SocialPlacement.STORY;
         String version = resolveGraphVersion(channel);
 
         if (channel.getPlatform() == SocialPlatform.FACEBOOK) {
+            if (isStory) {
+                return publishFacebookStory(channel.getExternalAccountId().trim(), accessToken.trim(), version,
+                        publicMediaUrl, isVideo);
+            }
             return publishToFacebook(channel.getExternalAccountId().trim(), accessToken.trim(), version,
                     publicMediaUrl, finalCaption, isVideo);
         }
         return publishToInstagram(channel.getExternalAccountId().trim(), accessToken.trim(), version,
-                publicMediaUrl, finalCaption, isVideo);
+                publicMediaUrl, finalCaption, isVideo, isStory);
     }
 
     String resolvePublicMediaUrl(String rawUrl) {
@@ -203,6 +209,7 @@ public class SocialChannelPublisher {
                 : "https://graph.facebook.com/" + version + "/" + encodedPageId + "/photos";
 
         Map<String, String> params = new LinkedHashMap<>();
+        params.put("published", "true");
         if (isVideo) {
             params.put("file_url", mediaUrl);
             params.put("description", caption);
@@ -220,10 +227,13 @@ public class SocialChannelPublisher {
             String postId = root.hasNonNull("post_id")
                     ? root.get("post_id").asText()
                     : root.path("id").asText(null);
-            String externalUrl = postId != null
+            String fallbackUrl = postId != null
                     ? (isVideo
                         ? "https://www.facebook.com/" + encodedPageId + "/videos/" + postId
                         : "https://www.facebook.com/" + postId)
+                    : null;
+            String externalUrl = postId != null
+                    ? fetchFacebookPermalink(postId, accessToken, version, fallbackUrl)
                     : null;
             return new PublishExecutionResult(
                     SocialTargetStatus.PUBLISHED,
@@ -238,25 +248,121 @@ public class SocialChannelPublisher {
         }
     }
 
+    private PublishExecutionResult publishFacebookStory(
+            String pageId,
+            String accessToken,
+            String version,
+            String mediaUrl,
+            boolean isVideo
+    ) {
+        String encodedPageId = URLEncoder.encode(pageId, StandardCharsets.UTF_8);
+        try {
+            if (!isVideo) {
+                // Etapa 1: Upload da foto como não publicada (published=false)
+                String photoEndpoint = "https://graph.facebook.com/" + version + "/" + encodedPageId + "/photos";
+                Map<String, String> photoParams = new LinkedHashMap<>();
+                photoParams.put("url", mediaUrl);
+                photoParams.put("published", "false");
+                HttpResponse<String> photoRes = sendFormPost(photoEndpoint, accessToken, photoParams);
+                if (photoRes.statusCode() < 200 || photoRes.statusCode() >= 300) {
+                    return failedResult("Meta Facebook recusou a imagem do Story (" + extractMetaError(photoRes.body(), photoRes.statusCode()) + ").");
+                }
+                String photoId = objectMapper.readTree(photoRes.body()).path("id").asText(null);
+                if (photoId == null || photoId.isBlank()) {
+                    return failedResult("Meta Facebook não retornou o ID da imagem para o Story.");
+                }
+
+                // Etapa 2: Publicar em photo_stories
+                String storyEndpoint = "https://graph.facebook.com/" + version + "/" + encodedPageId + "/photo_stories";
+                HttpResponse<String> storyRes = sendFormPost(storyEndpoint, accessToken, Map.of("photo_id", photoId));
+                if (storyRes.statusCode() < 200 || storyRes.statusCode() >= 300) {
+                    return failedResult("Meta Facebook recusou o Story (" + extractMetaError(storyRes.body(), storyRes.statusCode()) + ").");
+                }
+                String postId = objectMapper.readTree(storyRes.body()).path("post_id").asText(photoId);
+                return new PublishExecutionResult(
+                        SocialTargetStatus.PUBLISHED,
+                        postId,
+                        "https://www.facebook.com/stories/" + encodedPageId,
+                        null,
+                        Instant.now()
+                );
+            }
+
+            // Vídeo Story em 3 fases (start -> rupload file_url -> finish)
+            String videoStoriesEndpoint = "https://graph.facebook.com/" + version + "/" + encodedPageId + "/video_stories";
+            HttpResponse<String> startRes = sendFormPost(videoStoriesEndpoint, accessToken, Map.of("upload_phase", "start"));
+            if (startRes.statusCode() < 200 || startRes.statusCode() >= 300) {
+                return failedResult("Falha ao iniciar upload de Story de vídeo no Facebook (" + extractMetaError(startRes.body(), startRes.statusCode()) + ").");
+            }
+            JsonNode startJson = objectMapper.readTree(startRes.body());
+            String videoId = startJson.path("video_id").asText(null);
+            String uploadUrl = startJson.path("upload_url").asText(null);
+            if (videoId == null || uploadUrl == null || uploadUrl.isBlank()) {
+                return failedResult("Meta Facebook não retornou upload_url para o Story de vídeo.");
+            }
+
+            HttpRequest uploadReq = HttpRequest.newBuilder()
+                    .uri(URI.create(uploadUrl))
+                    .timeout(HTTP_TIMEOUT)
+                    .header("Authorization", "OAuth " + accessToken)
+                    .header("file_url", mediaUrl)
+                    .POST(HttpRequest.BodyPublishers.noBody())
+                    .build();
+            HttpResponse<String> transferRes = httpClient.send(uploadReq, HttpResponse.BodyHandlers.ofString());
+            if (transferRes.statusCode() < 200 || transferRes.statusCode() >= 300) {
+                return failedResult("Falha ao transferir vídeo para o Story do Facebook (" + extractMetaError(transferRes.body(), transferRes.statusCode()) + ").");
+            }
+
+            Map<String, String> finishParams = new LinkedHashMap<>();
+            finishParams.put("upload_phase", "finish");
+            finishParams.put("video_id", videoId);
+            HttpResponse<String> finishRes = sendFormPost(videoStoriesEndpoint, accessToken, finishParams);
+            if (finishRes.statusCode() < 200 || finishRes.statusCode() >= 300) {
+                return failedResult("Falha ao finalizar Story de vídeo no Facebook (" + extractMetaError(finishRes.body(), finishRes.statusCode()) + ").");
+            }
+            String postId = objectMapper.readTree(finishRes.body()).path("post_id").asText(videoId);
+            return new PublishExecutionResult(
+                    SocialTargetStatus.PUBLISHED,
+                    postId,
+                    "https://www.facebook.com/stories/" + encodedPageId,
+                    null,
+                    Instant.now()
+            );
+        } catch (Exception ex) {
+            log.error("Erro ao publicar Story no Facebook (Page {}): {}", pageId, ex.getMessage(), ex);
+            return failedResult("Falha de comunicação ao publicar Story no Facebook: " + ex.getMessage());
+        }
+    }
+
     private PublishExecutionResult publishToInstagram(
             String igUserId,
             String accessToken,
             String version,
             String mediaUrl,
             String caption,
-            boolean isVideo
+            boolean isVideo,
+            boolean isStory
     ) {
         String encodedIgId = URLEncoder.encode(igUserId, StandardCharsets.UTF_8);
         String mediaEndpoint = "https://graph.facebook.com/" + version + "/" + encodedIgId + "/media";
         String publishEndpoint = "https://graph.facebook.com/" + version + "/" + encodedIgId + "/media_publish";
 
         Map<String, String> containerParams = new LinkedHashMap<>();
-        containerParams.put("caption", caption);
-        if (isVideo) {
-            containerParams.put("media_type", "REELS");
-            containerParams.put("video_url", mediaUrl);
+        if (isStory) {
+            containerParams.put("media_type", "STORIES");
+            if (isVideo) {
+                containerParams.put("video_url", mediaUrl);
+            } else {
+                containerParams.put("image_url", mediaUrl);
+            }
         } else {
-            containerParams.put("image_url", mediaUrl);
+            containerParams.put("caption", caption);
+            if (isVideo) {
+                containerParams.put("media_type", "REELS");
+                containerParams.put("video_url", mediaUrl);
+            } else {
+                containerParams.put("image_url", mediaUrl);
+            }
         }
 
         try {
@@ -335,6 +441,34 @@ public class SocialChannelPublisher {
         return isVideo
                 ? "O processamento do Reels na Meta excedeu o tempo limite. Tente um vídeo menor ou em MP4 H.264."
                 : null;
+    }
+
+    private String fetchFacebookPermalink(
+            String postId,
+            String accessToken,
+            String version,
+            String fallbackUrl
+    ) {
+        try {
+            String encodedId = URLEncoder.encode(postId, StandardCharsets.UTF_8);
+            String url = "https://graph.facebook.com/" + version + "/" + encodedId + "?fields=permalink_url";
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Authorization", "Bearer " + accessToken)
+                    .GET()
+                    .build();
+            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() >= 200 && res.statusCode() < 300) {
+                JsonNode root = objectMapper.readTree(res.body());
+                if (root.hasNonNull("permalink_url")) {
+                    return root.get("permalink_url").asText();
+                }
+            }
+        } catch (Exception ignored) {
+            // fallback para URL padrão construída
+        }
+        return fallbackUrl;
     }
 
     private String fetchInstagramPermalink(String mediaId, String accessToken, String version) {

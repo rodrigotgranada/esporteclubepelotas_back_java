@@ -18,6 +18,7 @@ import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPostTarget;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlacement;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPublishMode;
 import com.esporteclubepelotas.api.modules.socialmedia.repository.SocialChannelRepository;
@@ -138,6 +139,18 @@ public class SocialMediaService {
             throw new BusinessException("Selecione pelo menos uma rede social ativa.", HttpStatus.BAD_REQUEST);
         }
 
+        SocialPlacement placement = dto.getPlacement() != null ? dto.getPlacement() : SocialPlacement.FEED;
+        String cleanCaption = dto.getCaption() != null ? dto.getCaption().trim() : "";
+        if (placement == SocialPlacement.FEED && cleanCaption.isEmpty()) {
+            throw new BusinessException("Escreva a descrição da postagem no Feed.", HttpStatus.BAD_REQUEST);
+        }
+        if (placement == SocialPlacement.STORY && uniquePlatforms.contains(SocialPlatform.TIKTOK)) {
+            throw new BusinessException(
+                    "O TikTok não suporta publicação separada de Stories pela API. Desmarque o TikTok para postar no modo Story.",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
         Map<SocialPlatform, SocialChannel> channelsByPlatform = new EnumMap<>(SocialPlatform.class);
         for (SocialChannel ch : channelRepository.findAllByOrderByPlatformAsc()) {
             channelsByPlatform.put(ch.getPlatform(), ch);
@@ -162,7 +175,8 @@ public class SocialMediaService {
                 .articleUrl(cleanArticleUrl)
                 .imageUrl(cleanImageUrl)
                 .mediaType(dto.getMediaType() != null ? dto.getMediaType() : SocialMediaType.IMAGE)
-                .caption(dto.getCaption().trim())
+                .placement(placement)
+                .caption(cleanCaption)
                 .createdByUserId(principal != null ? principal.getId() : null)
                 .createdByName(principal != null ? principal.getName() : "Gestão")
                 .targets(new ArrayList<>())

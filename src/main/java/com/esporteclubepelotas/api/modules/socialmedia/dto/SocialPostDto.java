@@ -2,6 +2,7 @@ package com.esporteclubepelotas.api.modules.socialmedia.dto;
 
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlacement;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,6 +24,7 @@ public class SocialPostDto {
     private String articleUrl;
     private String imageUrl;
     private SocialMediaType mediaType;
+    private SocialPlacement placement;
     private String caption;
     private String createdByName;
     private List<SocialPostTargetDto> targets;
@@ -40,7 +42,8 @@ public class SocialPostDto {
                 .articleUrl(post.getArticleUrl())
                 .imageUrl(post.getImageUrl())
                 .mediaType(post.getMediaType() != null ? post.getMediaType() : SocialMediaType.IMAGE)
-                .caption(post.getCaption())
+                .placement(post.getPlacement() != null ? post.getPlacement() : SocialPlacement.FEED)
+                .caption(post.getCaption() != null ? post.getCaption() : "")
                 .createdByName(post.getCreatedByName())
                 .targets(targetDtos)
                 .createdAt(post.getCreatedAt())
