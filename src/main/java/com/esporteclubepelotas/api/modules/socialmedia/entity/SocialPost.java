@@ -31,7 +31,7 @@ public class SocialPost {
     @Column(name = "news_title", length = 255)
     private String newsTitle;
 
-    @Column(name = "article_url", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "article_url", columnDefinition = "TEXT")
     private String articleUrl;
 
     @Column(name = "image_url", nullable = false, columnDefinition = "TEXT")

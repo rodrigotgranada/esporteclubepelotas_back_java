@@ -24,7 +24,6 @@ public class CreateSocialPostDto {
     @Size(max = 255, message = "O título da matéria vinculada deve ter no máximo 255 caracteres.")
     private String newsTitle;
 
-    @NotBlank(message = "Informe o link da matéria para direcionar o torcedor.")
     @Size(max = 1000, message = "O link da matéria deve ter no máximo 1000 caracteres.")
     private String articleUrl;
 

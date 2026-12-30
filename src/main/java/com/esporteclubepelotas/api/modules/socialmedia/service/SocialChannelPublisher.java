@@ -114,7 +114,7 @@ public class SocialChannelPublisher {
             return trimmedBase;
         }
 
-        if (cta.isBlank()) {
+        if (cleanArticleUrl.isBlank() || cta.isBlank()) {
             return trimmedBase;
         }
         String normalizedBase = trimmedBase.toLowerCase(Locale.ROOT);

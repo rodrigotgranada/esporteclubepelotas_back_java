@@ -258,4 +258,20 @@ class SocialMediaServiceTest {
         SocialPostDto result = socialMediaService.createPost(videoDto, null);
         assertEquals(SocialMediaType.VIDEO, result.getMediaType());
     }
+
+    @Test
+    void createPost_allowsStandalonePostWithoutArticleUrlAndOmitsBioCta() {
+        CreateSocialPostDto standaloneDto = CreateSocialPostDto.builder()
+                .articleUrl("   ")
+                .imageUrl("/uploads/social-media/aniversario.png")
+                .caption("Parabéns ao nosso torcedor!")
+                .platforms(List.of(SocialPlatform.FACEBOOK, SocialPlatform.INSTAGRAM))
+                .build();
+
+        SocialPostDto result = socialMediaService.createPost(standaloneDto, null);
+
+        assertNull(result.getArticleUrl());
+        assertEquals(2, result.getTargets().size());
+        result.getTargets().forEach(t -> assertEquals("Parabéns ao nosso torcedor!", t.getCustomCaption()));
+    }
 }
