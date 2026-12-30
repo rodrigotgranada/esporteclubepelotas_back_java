@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main, master, develop]
 
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   backend-java:
     name: Spring Boot Java 17 - Maven Tests
@@ -18,4 +22,6 @@ jobs:
           java-version: '17'
           cache: maven
       - name: Run unit and integration tests
-        run: ./mvnw test
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B test

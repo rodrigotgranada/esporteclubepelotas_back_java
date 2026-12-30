@@ -21,7 +21,9 @@ jobs:
           java-version: '17'
           cache: maven
       - name: Run unit and integration tests
-        run: ./mvnw test
+        run: |
+          chmod +x ./mvnw
+          ./mvnw -B test
 
   deploy:
     name: Deploy Backend to VPS
@@ -30,17 +32,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Validate VPS SSH Secrets
+        id: check_secrets
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
         run: |
           if [ -z "${VPS_HOST}" ] || [ -z "${VPS_SSH_KEY}" ]; then
-            echo "Secrets VPS_HOST / VPS_SSH_KEY ainda não configurados no GitHub. Pulando deploy automático."
-            exit 0
+            echo "configured=false" >> "${GITHUB_OUTPUT}"
+            echo "::notice::Secrets VPS_HOST / VPS_SSH_KEY não configurados no GitHub. Pulando deploy automático."
+          else
+            echo "configured=true" >> "${GITHUB_OUTPUT}"
           fi
 
       - name: Trigger remote deploy on VPS
-        if: secrets.VPS_HOST != '' && secrets.VPS_SSH_KEY != ''
+        if: steps.check_secrets.outputs.configured == 'true'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22022' }}
@@ -49,8 +54,10 @@ jobs:
           DEPLOY_BRANCH: ${{ vars.DEPLOY_BRANCH || 'main' }}
         run: |
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
           printf '%s\n' "${VPS_SSH_KEY}" > ~/.ssh/id_deploy
           chmod 600 ~/.ssh/id_deploy
-          ssh -p "${VPS_PORT}" -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new \
+          trap 'rm -f ~/.ssh/id_deploy' EXIT
+          ssh -p "${VPS_PORT}" -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new -o BatchMode=yes \
             "${VPS_USER}@${VPS_HOST}" \
             "DEPLOY_BRANCH='${DEPLOY_BRANCH}' /opt/ecpelotas/deploy/deploy-prod.sh backend"
