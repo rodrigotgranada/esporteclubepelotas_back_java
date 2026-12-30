@@ -65,7 +65,12 @@ class SocialMediaServiceTest {
         cryptoService.init();
 
         credentialValidator = spy(new SocialChannelCredentialValidator(cryptoService, new ObjectMapper()));
-        channelPublisher = new SocialChannelPublisher();
+        channelPublisher = new SocialChannelPublisher(
+                cryptoService,
+                new ObjectMapper(),
+                "https://api.ecpelotas.com.br",
+                "https://ecpelotas.com.br"
+        );
         socialMediaService = new SocialMediaService(
                 channelRepository,
                 postRepository,
