@@ -31,7 +31,10 @@ public class LocalDiskStorageService implements StorageService {
             "audio/mpeg",
             "audio/wav",
             "audio/ogg",
-            "audio/mp4"
+            "audio/mp4",
+            "video/mp4",
+            "video/quicktime",
+            "video/webm"
     );
 
     @Value("${app.storage.local.root-dir:/app/uploads}")
