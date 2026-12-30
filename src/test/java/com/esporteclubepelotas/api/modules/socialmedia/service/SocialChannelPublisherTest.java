@@ -4,6 +4,7 @@ import com.esporteclubepelotas.api.common.security.SecretCryptoService;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlacement;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPublishMode;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialTargetStatus;
@@ -78,16 +79,64 @@ class SocialChannelPublisherTest {
                 .build();
 
         HttpResponse<String> fbRes = mockResponse(200, "{\"id\":\"111\",\"post_id\":\"1536210846240787_999\"}");
+        HttpResponse<String> permalinkRes = mockResponse(200, "{\"permalink_url\":\"https://www.facebook.com/TestesPortalECP/posts/999\"}");
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
-                .thenReturn(fbRes);
+                .thenReturn(fbRes, permalinkRes);
 
         var result = publisher.execute(fb, post, "Vitória do Lobo!\n\nhttps://esporteclubepelotas.com.br/noticias/vitoria");
 
         assertEquals(SocialTargetStatus.PUBLISHED, result.status());
         assertEquals("1536210846240787_999", result.externalPostId());
-        assertEquals("https://www.facebook.com/1536210846240787_999", result.externalPostUrl());
+        assertEquals("https://www.facebook.com/TestesPortalECP/posts/999", result.externalPostUrl());
         assertEquals("https://api.esporteclubepelotas.com.br/uploads/social-media/arte.png",
                 publisher.resolvePublicMediaUrl("/uploads/social-media/arte.png"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void execute_publishesInstagramStoryAndFacebookPhotoStory() throws Exception {
+        SocialChannel ig = SocialChannel.builder()
+                .platform(SocialPlatform.INSTAGRAM)
+                .displayName("Instagram (@ecpelotas)")
+                .publishMode(SocialPublishMode.LIVE)
+                .externalAccountId("17841466631792787")
+                .encryptedAccessToken(cryptoService.encrypt("EAATEST_IG_TOKEN"))
+                .apiVersion("v21.0")
+                .build();
+        SocialChannel fb = SocialChannel.builder()
+                .platform(SocialPlatform.FACEBOOK)
+                .displayName("Facebook Oficial")
+                .publishMode(SocialPublishMode.LIVE)
+                .externalAccountId("1536210846240787")
+                .encryptedAccessToken(cryptoService.encrypt("EAATEST_FB_TOKEN"))
+                .apiVersion("v21.0")
+                .build();
+
+        SocialPost storyPost = SocialPost.builder()
+                .id(UUID.randomUUID())
+                .imageUrl("/uploads/social-media/story.png")
+                .mediaType(SocialMediaType.IMAGE)
+                .placement(SocialPlacement.STORY)
+                .caption("")
+                .build();
+
+        HttpResponse<String> ig1 = mockResponse(200, "{\"id\":\"ig-story-container\"}");
+        HttpResponse<String> ig2 = mockResponse(200, "{\"status_code\":\"FINISHED\"}");
+        HttpResponse<String> ig3 = mockResponse(200, "{\"id\":\"ig-story-999\"}");
+        HttpResponse<String> ig4 = mockResponse(200, "{\"permalink\":\"https://www.instagram.com/stories/rodrigotgranada/999/\"}");
+        HttpResponse<String> fbPhoto = mockResponse(200, "{\"id\":\"photo-unpub-1\"}");
+        HttpResponse<String> fbStory = mockResponse(200, "{\"success\":true,\"post_id\":\"fb-story-1\"}");
+
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(ig1, ig2, ig3, ig4, fbPhoto, fbStory);
+
+        var igResult = publisher.execute(ig, storyPost, "");
+        assertEquals(SocialTargetStatus.PUBLISHED, igResult.status());
+        assertEquals("https://www.instagram.com/stories/rodrigotgranada/999/", igResult.externalPostUrl());
+
+        var fbResult = publisher.execute(fb, storyPost, "");
+        assertEquals(SocialTargetStatus.PUBLISHED, fbResult.status());
+        assertEquals("fb-story-1", fbResult.externalPostId());
     }
 
     @Test

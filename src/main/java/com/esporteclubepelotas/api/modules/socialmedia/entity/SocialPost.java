@@ -1,6 +1,7 @@
 package com.esporteclubepelotas.api.modules.socialmedia.entity;
 
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlacement;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.BatchSize;
@@ -42,7 +43,12 @@ public class SocialPost {
     @Builder.Default
     private SocialMediaType mediaType = SocialMediaType.IMAGE;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "placement", nullable = false, length = 20)
+    @Builder.Default
+    private SocialPlacement placement = SocialPlacement.FEED;
+
+    @Column(columnDefinition = "TEXT")
     private String caption;
 
     @Column(name = "created_by_user_id", length = 36)

@@ -14,6 +14,7 @@ import com.esporteclubepelotas.api.modules.socialmedia.dto.UpdateSocialChannelCr
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialChannel;
 import com.esporteclubepelotas.api.modules.socialmedia.entity.SocialPost;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlacement;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPublishMode;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialTargetStatus;
@@ -273,5 +274,29 @@ class SocialMediaServiceTest {
         assertNull(result.getArticleUrl());
         assertEquals(2, result.getTargets().size());
         result.getTargets().forEach(t -> assertEquals("Parabéns ao nosso torcedor!", t.getCustomCaption()));
+    }
+
+    @Test
+    void createPost_allowsStoryWithoutCaptionAndRejectsTikTokInStoryPlacement() {
+        CreateSocialPostDto storyDto = CreateSocialPostDto.builder()
+                .imageUrl("/uploads/social-media/story.png")
+                .placement(SocialPlacement.STORY)
+                .caption("")
+                .platforms(List.of(SocialPlatform.INSTAGRAM))
+                .build();
+
+        SocialPostDto savedStory = socialMediaService.createPost(storyDto, null);
+        assertEquals(SocialPlacement.STORY, savedStory.getPlacement());
+        assertEquals(SocialTargetStatus.SIMULATED, savedStory.getTargets().get(0).getTargetStatus());
+
+        tiktokChannel.setEnabled(true);
+        CreateSocialPostDto tiktokStoryDto = CreateSocialPostDto.builder()
+                .imageUrl("/uploads/social-media/story.png")
+                .placement(SocialPlacement.STORY)
+                .caption("")
+                .platforms(List.of(SocialPlatform.TIKTOK))
+                .build();
+
+        assertThrows(BusinessException.class, () -> socialMediaService.createPost(tiktokStoryDto, null));
     }
 }

@@ -1,6 +1,7 @@
 package com.esporteclubepelotas.api.modules.socialmedia.dto;
 
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialMediaType;
+import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlacement;
 import com.esporteclubepelotas.api.modules.socialmedia.model.SocialPlatform;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -33,7 +34,8 @@ public class CreateSocialPostDto {
 
     private SocialMediaType mediaType;
 
-    @NotBlank(message = "Escreva a descrição da postagem.")
+    private SocialPlacement placement;
+
     @Size(max = 4000, message = "A descrição deve ter no máximo 4000 caracteres.")
     private String caption;
 
