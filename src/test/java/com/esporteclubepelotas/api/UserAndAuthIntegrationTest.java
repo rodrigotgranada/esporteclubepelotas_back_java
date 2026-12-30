@@ -167,7 +167,20 @@ public class UserAndAuthIntegrationTest {
     @Test
     @DisplayName("Deve permitir recuperar senha via token e redefinir com sucesso")
     void testResetPasswordFlow() throws Exception {
-        User user = userRepository.findByEmail("editor@esporteclubepelotas.com.br").orElseThrow();
+        Role userRole = roleRepository.findByName("USER").orElseThrow();
+        User user = userRepository.findByEmail("reset.senha.test@ecpelotas.com.br")
+                .orElseGet(() -> userRepository.save(User.builder()
+                        .firstName("Reset")
+                        .lastName("Password Test")
+                        .email("reset.senha.test@ecpelotas.com.br")
+                        .cpf("66677788899")
+                        .passwordHash(passwordEncoder.encode("admin123"))
+                        .role(userRole)
+                        .roles(new java.util.LinkedHashSet<>(java.util.List.of(userRole)))
+                        .status(UserStatus.ACTIVE)
+                        .isActive(true)
+                        .emailVerified(true)
+                        .build()));
 
         // Dispara forgot password
         mockMvc.perform(post("/auth/forgot-password")
