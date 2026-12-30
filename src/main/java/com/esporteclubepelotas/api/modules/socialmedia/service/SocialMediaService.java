@@ -121,10 +121,13 @@ public class SocialMediaService {
                     HttpStatus.BAD_REQUEST
             );
         }
-        String cleanArticleUrl = validateHttpUrl(
-                dto.getArticleUrl(),
-                "O link da matéria deve começar com http:// ou https://."
-        );
+        String rawArticleUrl = dto.getArticleUrl() != null ? dto.getArticleUrl().trim() : "";
+        String cleanArticleUrl = rawArticleUrl.isEmpty()
+                ? null
+                : validateHttpUrl(
+                        rawArticleUrl,
+                        "O link da matéria deve começar com http:// ou https://."
+                );
 
         List<SocialPlatform> uniquePlatforms = dto.getPlatforms().stream()
                 .filter(Objects::nonNull)
