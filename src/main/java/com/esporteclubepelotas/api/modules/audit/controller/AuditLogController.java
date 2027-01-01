@@ -24,7 +24,7 @@ public class AuditLogController {
     private final AuditLogService auditLogService;
 
     @GetMapping
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canRead(authentication, 'audit', 'audit.read', 'audit.manage')")
     @Operation(summary = "Listar logs de auditoria com paginação e filtros")
     public ResponseEntity<PageResponseDto<AuditLogEntry>> getLogs(
             @RequestParam(defaultValue = "1") int page,
