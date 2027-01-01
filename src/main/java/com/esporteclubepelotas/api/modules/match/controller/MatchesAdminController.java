@@ -23,7 +23,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/matches/admin")
 @RequiredArgsConstructor
-@PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
 @Tag(name = "Matches (Admin)", description = "Gestão de partidas do Pelotas")
 
 public class MatchesAdminController {
@@ -31,18 +30,21 @@ public class MatchesAdminController {
     private final MatchService matchService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'matches', 'MATCHES')")
     @Operation(summary = "Listar todas as partidas cadastradas")
     public ResponseEntity<List<MatchResponse>> getAll() {
         return ResponseEntity.ok(matchService.findAllActive());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'matches', 'MATCHES')")
     @Operation(summary = "Obter partida por ID")
     public ResponseEntity<MatchResponse> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(matchService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "MATCHES", action = "CREATE_MATCH", description = "Cadastro de partida")
     @Operation(summary = "Cadastrar nova partida")
     public ResponseEntity<MatchResponse> create(@Valid @RequestBody MatchRequest request) {
@@ -50,6 +52,7 @@ public class MatchesAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "MATCHES", action = "UPDATE_MATCH", description = "Atualização de partida")
     @Operation(summary = "Atualizar dados de uma partida")
     public ResponseEntity<MatchResponse> update(@PathVariable UUID id, @Valid @RequestBody MatchRequest request) {
@@ -57,6 +60,7 @@ public class MatchesAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "MATCHES", action = "DELETE_MATCH", description = "Exclusão de partida")
     @Operation(summary = "Excluir partida (soft-delete)")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
@@ -65,6 +69,7 @@ public class MatchesAdminController {
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @Operation(summary = "Upload de escudo de adversário ou logo")
     public ResponseEntity<Map<String, String>> upload(
             @RequestParam(value = "file", required = false) MultipartFile file,

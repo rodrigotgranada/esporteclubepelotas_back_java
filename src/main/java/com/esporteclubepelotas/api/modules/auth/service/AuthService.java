@@ -414,11 +414,17 @@ public class AuthService {
     }
 
     private boolean hasManagementAccess(User user) {
-        return user != null && user.getEffectiveRoles().stream().anyMatch(Role::isCanAccessAdmin);
+        if (user == null) return false;
+        return user.getEffectiveRoles().stream().anyMatch(Role::isCanAccessAdmin)
+                || user.getEffectivePermissionGroups().stream()
+                        .anyMatch(com.esporteclubepelotas.api.modules.role.entity.PermissionGroup::isCanAccessAdmin);
     }
 
     private UserPrincipal toPrincipal(User user) {
         List<Role> effectiveRoles = user.getEffectiveRoles();
+        List<com.esporteclubepelotas.api.modules.role.entity.PermissionGroup> effectiveGroups =
+                user.getEffectivePermissionGroups();
+
         List<String> roleNames = effectiveRoles.stream()
                 .map(r -> r.getName().trim().toUpperCase())
                 .distinct()
@@ -427,11 +433,22 @@ public class AuthService {
             roleNames = List.of("USER");
         }
         String primaryRoleName = user.getRole() != null ? user.getRole().getName() : roleNames.get(0);
-        List<String> permissions = effectiveRoles.stream()
-                .flatMap(r -> r.getPermissions() != null ? r.getPermissions().stream() : java.util.stream.Stream.empty())
+        List<String> permissions = java.util.stream.Stream.concat(
+                        effectiveRoles.stream()
+                                .flatMap(r -> r.getPermissions() != null
+                                        ? r.getPermissions().stream()
+                                        : java.util.stream.Stream.empty()),
+                        effectiveGroups.stream()
+                                .flatMap(g -> g.getPermissions() != null
+                                        ? g.getPermissions().stream()
+                                        : java.util.stream.Stream.empty()))
+                .filter(p -> p != null && !p.isBlank())
+                .map(String::trim)
                 .distinct()
                 .toList();
-        boolean canAccessAdmin = effectiveRoles.stream().anyMatch(Role::isCanAccessAdmin);
+        boolean canAccessAdmin = effectiveRoles.stream().anyMatch(Role::isCanAccessAdmin)
+                || effectiveGroups.stream()
+                        .anyMatch(com.esporteclubepelotas.api.modules.role.entity.PermissionGroup::isCanAccessAdmin);
 
         return UserPrincipal.builder()
                 .id(user.getId())

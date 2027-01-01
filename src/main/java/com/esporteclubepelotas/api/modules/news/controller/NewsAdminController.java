@@ -32,7 +32,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/news/admin")
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'EDITOR', 'NEWS')")
 @Tag(name = "News (Administração / Editor)", description = "Gestão de matérias, categorias e vitrine da capa")
 public class NewsAdminController {
 
@@ -45,18 +44,21 @@ public class NewsAdminController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Listar todas as matérias para gestão (inclui rascunhos e agendadas)")
     public ResponseEntity<GetNewsResponseDto> adminFindAll(@ModelAttribute QueryNewsDto query) {
         return ResponseEntity.ok(newsAdminService.adminFindAll(query));
     }
 
     @GetMapping("/categories")
+    @PreAuthorize("@rbac.canRead(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Listar todas as categorias para seleção no editor")
     public ResponseEntity<List<NewsCategoryDto>> adminFindAllCategories() {
         return ResponseEntity.ok(newsGovernanceService.adminFindAllCategories());
     }
 
     @PostMapping("/categories")
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @AuditLog(module = "news", action = "CREATE_CATEGORY", description = "Criação de categoria de matéria")
     @Operation(summary = "Criar uma nova categoria in-line diretamente pelo editor")
     public ResponseEntity<NewsCategoryDto> createCategory(@RequestBody @Valid CreateCategoryDto dto) {
@@ -64,6 +66,7 @@ public class NewsAdminController {
     }
 
     @PostMapping(value = "/upload-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Upload de imagem para o corpo do texto da matéria")
     public ResponseEntity<Map<String, String>> uploadContentImage(
             @RequestParam(value = "file", required = false) MultipartFile file,
@@ -77,6 +80,7 @@ public class NewsAdminController {
     }
 
     @PostMapping(value = "/upload-cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Upload prévio da imagem de capa antes da persistência da matéria")
     public ResponseEntity<Map<String, String>> uploadStandaloneCover(
             @RequestParam(value = "file", required = false) MultipartFile file,
@@ -91,6 +95,7 @@ public class NewsAdminController {
     }
 
     @PostMapping(value = "/upload-gallery", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Upload prévio de fotos da galeria antes da persistência da matéria")
     public ResponseEntity<Map<String, List<String>>> uploadStandaloneGallery(
             @RequestParam(value = "files", required = false) List<MultipartFile> files,
@@ -107,12 +112,14 @@ public class NewsAdminController {
     }
 
     @GetMapping("/showcase")
+    @PreAuthorize("@rbac.canRead(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Obter dados atuais da vitrine da capa (Manchetão e Destaques Secundários)")
     public ResponseEntity<ShowcaseResponseDto> getShowcase() {
         return ResponseEntity.ok(newsGovernanceService.getShowcase());
     }
 
     @PutMapping("/showcase")
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @AuditLog(module = "news", action = "UPDATE_SHOWCASE", description = "Atualização dos slots da vitrine da capa")
     @Operation(summary = "Atualizar os slots da vitrine da capa de forma atômica (Manchetão e Secundários)")
     public ResponseEntity<Map<String, Object>> updateShowcase(@Valid @RequestBody UpdateShowcaseDto dto) {
@@ -121,24 +128,28 @@ public class NewsAdminController {
     }
 
     @GetMapping("/current-main")
+    @PreAuthorize("@rbac.canRead(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Verificar se já existe um Manchetão Principal ativo na capa")
     public ResponseEntity<NewsArticleDto> getCurrentMain() {
         return ResponseEntity.ok(newsGovernanceService.getCurrentMain());
     }
 
     @GetMapping("/scheduled")
+    @PreAuthorize("@rbac.canRead(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Listar matérias agendadas que ainda não entraram no ar (ordem cronológica)")
     public ResponseEntity<Map<String, Object>> getScheduledArticles() {
         return ResponseEntity.ok(newsGovernanceService.getScheduledArticles());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Obter dados de uma matéria para edição por ID")
     public ResponseEntity<NewsArticleDto> adminFindById(@PathVariable UUID id) {
         return ResponseEntity.ok(newsAdminService.adminFindById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @AuditLog(module = "news", action = "CREATE_ARTICLE", description = "Criação de nova matéria no portal")
     @Operation(summary = "Criar uma nova matéria (rascunho ou publicada)")
     public ResponseEntity<NewsArticleDto> create(
@@ -150,6 +161,7 @@ public class NewsAdminController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @AuditLog(module = "news", action = "UPDATE_ARTICLE", description = "Edição e atualização de matéria")
     @Operation(summary = "Atualizar uma matéria existente")
     public ResponseEntity<NewsArticleDto> update(
@@ -162,6 +174,7 @@ public class NewsAdminController {
     }
 
     @PostMapping("/{id}/duplicate")
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @AuditLog(module = "news", action = "DUPLICATE_ARTICLE", description = "Duplicação de matéria para novo rascunho")
     @Operation(summary = "Duplicar uma matéria existente criando um novo rascunho")
     public ResponseEntity<NewsArticleDto> duplicate(
@@ -173,6 +186,7 @@ public class NewsAdminController {
     }
 
     @PostMapping("/{id}/publish-now")
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @AuditLog(module = "news", action = "PUBLISH_ARTICLE", description = "Publicação imediata de matéria agendada")
     @Operation(summary = "Publicar imediatamente uma matéria agendada no portal")
     public ResponseEntity<Map<String, Object>> publishNow(@PathVariable UUID id) {
@@ -181,6 +195,7 @@ public class NewsAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @AuditLog(module = "news", action = "DELETE_ARTICLE", description = "Exclusão lógica (soft-delete) de matéria")
     @Operation(summary = "Excluir uma matéria (soft-delete)")
     public ResponseEntity<Map<String, Object>> softDelete(@PathVariable UUID id) {
@@ -189,6 +204,7 @@ public class NewsAdminController {
     }
 
     @PostMapping(value = "/{id}/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Upload da imagem de capa da matéria")
     public ResponseEntity<Map<String, String>> uploadCover(
             @PathVariable UUID id,
@@ -203,6 +219,7 @@ public class NewsAdminController {
     }
 
     @PostMapping(value = "/{id}/gallery", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'news', 'module:youth', 'module:female', 'NEWS')")
     @Operation(summary = "Upload de múltiplas fotos para a galeria da matéria")
     public ResponseEntity<Map<String, List<String>>> uploadGallery(
             @PathVariable UUID id,

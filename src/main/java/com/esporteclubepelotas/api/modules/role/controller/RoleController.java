@@ -28,14 +28,14 @@ public class RoleController {
     private final RoleService roleService;
 
     @GetMapping
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canRead(authentication, 'users', 'roles.read', 'roles.manage')")
     @Operation(summary = "Listar todos os cargos cadastrados")
     public ResponseEntity<List<Role>> getRoles() {
         return ResponseEntity.ok(roleService.findAll());
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canRead(authentication, 'users', 'roles.read', 'roles.manage')")
     @Operation(summary = "Obter dados de um cargo por ID")
     public ResponseEntity<Role> getRoleById(@PathVariable String id) {
         return ResponseEntity.ok(roleService.findById(id));

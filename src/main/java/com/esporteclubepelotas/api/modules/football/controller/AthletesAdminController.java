@@ -29,7 +29,6 @@ import java.util.UUID;
 @RequestMapping("/athletes/admin")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'EDITOR', 'FOOTBALL')")
 @Tag(name = "Futebol: Atletas (Gestão Administrativa)", description = "CRUD de atletas do banco permanente e uploads")
 
 public class AthletesAdminController {
@@ -37,18 +36,21 @@ public class AthletesAdminController {
     private final AthletesAdminService athletesAdminService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Listar atletas para o painel de administração")
     public ResponseEntity<GetAthletesResponseDto> findAll(@ModelAttribute QueryAthletesDto query) {
         return ResponseEntity.ok(athletesAdminService.findAll(query));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Obter atleta por ID para edição")
     public ResponseEntity<AthleteDto> findById(@PathVariable UUID id) {
         return ResponseEntity.ok(athletesAdminService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "ATHLETES", action = "CREATE_ATHLETE", description = "Cadastro de atleta")
     @Operation(summary = "Cadastrar novo atleta no banco permanente")
     public ResponseEntity<AthleteDto> create(
@@ -60,6 +62,7 @@ public class AthletesAdminController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "ATHLETES", action = "UPDATE_ATHLETE", description = "Atualização de atleta")
     @Operation(summary = "Atualizar dados cadastrais do atleta")
     public ResponseEntity<AthleteDto> update(
@@ -70,6 +73,7 @@ public class AthletesAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "ATHLETES", action = "DELETE_ATHLETE", description = "Exclusão de atleta")
     @Operation(summary = "Inativar atleta (Soft Delete)")
     public ResponseEntity<Map<String, Object>> remove(@PathVariable UUID id) {
@@ -78,6 +82,7 @@ public class AthletesAdminController {
     }
 
     @PostMapping(value = "/upload-photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Upload prévio da foto oficial do atleta")
     public ResponseEntity<Map<String, String>> uploadStandalonePhoto(
             @RequestParam(value = "file", required = false) MultipartFile file,
@@ -89,6 +94,7 @@ public class AthletesAdminController {
     }
 
     @PostMapping(value = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Fazer upload da foto oficial do atleta")
     public ResponseEntity<Map<String, String>> uploadPhoto(
             @PathVariable UUID id,

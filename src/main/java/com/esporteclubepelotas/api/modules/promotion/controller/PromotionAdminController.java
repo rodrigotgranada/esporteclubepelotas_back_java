@@ -27,25 +27,27 @@ import java.util.UUID;
 @RequestMapping("/admin/promotions")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'promotions', 'PROMOTIONS')")
 @Tag(name = "Promoções (Administração)", description = "Gestão de banners/popups promocionais exibidos no portal")
 public class PromotionAdminController {
 
     private final PromotionService promotionService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'promotions', 'PROMOTIONS')")
     @Operation(summary = "Listar todas as promoções cadastradas")
     public ResponseEntity<List<PromotionDto>> listAll() {
         return ResponseEntity.ok(promotionService.listAdminPromotions());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'promotions', 'PROMOTIONS')")
     @Operation(summary = "Obter detalhes de uma promoção por ID")
     public ResponseEntity<PromotionDto> findById(@PathVariable UUID id) {
         return ResponseEntity.ok(promotionService.getByIdAdmin(id));
     }
 
     @PostMapping(value = "/upload-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'promotions', 'PROMOTIONS')")
     @Operation(summary = "Upload prévio da arte promocional com contrato canônico ('file')")
     public ResponseEntity<Map<String, String>> uploadImage(
             @RequestParam(value = "file", required = false) MultipartFile file,
@@ -56,6 +58,7 @@ public class PromotionAdminController {
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'promotions', 'PROMOTIONS')")
     @AuditLog(module = "promotions", action = "CREATE_PROMOTION", description = "Cadastro de promoção no portal")
     @Operation(summary = "Cadastrar nova promoção")
     public ResponseEntity<PromotionDto> create(
@@ -67,6 +70,7 @@ public class PromotionAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'promotions', 'PROMOTIONS')")
     @AuditLog(module = "promotions", action = "UPDATE_PROMOTION", description = "Atualização de promoção")
     @Operation(summary = "Atualizar dados ou arte de uma promoção")
     public ResponseEntity<PromotionDto> update(
@@ -79,6 +83,7 @@ public class PromotionAdminController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("@rbac.canWrite(authentication, 'promotions', 'PROMOTIONS')")
     @AuditLog(module = "promotions", action = "TOGGLE_PROMOTION_STATUS", description = "Ativação/desativação de promoção")
     @Operation(summary = "Ativar ou desativar promoção (ativar desativa automaticamente as demais)")
     public ResponseEntity<PromotionDto> toggleStatus(
@@ -92,6 +97,7 @@ public class PromotionAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'promotions', 'PROMOTIONS')")
     @AuditLog(module = "promotions", action = "DELETE_PROMOTION", description = "Exclusão lógica de promoção")
     @Operation(summary = "Excluir promoção (soft-delete)")
     public ResponseEntity<Map<String, Object>> delete(

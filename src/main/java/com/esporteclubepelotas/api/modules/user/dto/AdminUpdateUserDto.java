@@ -32,6 +32,7 @@ public class AdminUpdateUserDto {
     private String phone;
     private String role;
     private List<String> roleIds;
+    private List<String> permissionGroupIds;
     private UserStatus status;
     private String avatarUrl;
     private String password;

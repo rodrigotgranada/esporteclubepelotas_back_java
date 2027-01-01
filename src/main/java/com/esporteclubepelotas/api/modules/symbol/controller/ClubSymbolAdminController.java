@@ -27,13 +27,12 @@ import java.util.UUID;
 @RequestMapping("/admin/symbols")
 @RequiredArgsConstructor
 @Tag(name = "Admin - Símbolos & Mascote", description = "Gestão de mascotes, escudos históricos, bandeira e cores")
-@PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS', 'HISTORY')")
-
 public class ClubSymbolAdminController {
 
     private final ClubSymbolService symbolService;
 
     @PutMapping("/overview/{category}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS')")
     @AuditLog(module = "SYMBOLS", action = "UPDATE_SYMBOL_OVERVIEW", description = "Atualização da visão geral do símbolo")
     @Operation(summary = "Atualizar texto geral / narrativa institucional de uma categoria")
     public ResponseEntity<ClubSymbolOverviewResponse> updateOverview(
@@ -44,24 +43,28 @@ public class ClubSymbolAdminController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'symbols', 'SYMBOLS')")
     @Operation(summary = "Listar todos os símbolos para administração")
     public ResponseEntity<List<ClubSymbolResponse>> listAll() {
         return ResponseEntity.ok(symbolService.listAllForAdmin());
     }
 
     @GetMapping("/category/{category}")
+    @PreAuthorize("@rbac.canRead(authentication, 'symbols', 'SYMBOLS')")
     @Operation(summary = "Listar símbolos por categoria para administração")
     public ResponseEntity<List<ClubSymbolResponse>> listByCategory(@PathVariable SymbolCategory category) {
         return ResponseEntity.ok(symbolService.listAdminByCategory(category));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'symbols', 'SYMBOLS')")
     @Operation(summary = "Obter símbolo por ID")
     public ResponseEntity<ClubSymbolResponse> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(symbolService.getById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS')")
     @AuditLog(module = "SYMBOLS", action = "CREATE_SYMBOL", description = "Criação de símbolo oficial")
     @Operation(summary = "Criar novo símbolo ou versão")
     public ResponseEntity<ClubSymbolResponse> create(@Valid @RequestBody ClubSymbolRequest request) {
@@ -69,6 +72,7 @@ public class ClubSymbolAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS')")
     @AuditLog(module = "SYMBOLS", action = "UPDATE_SYMBOL", description = "Atualização de símbolo oficial")
     @Operation(summary = "Atualizar símbolo existente")
     public ResponseEntity<ClubSymbolResponse> update(
@@ -79,6 +83,7 @@ public class ClubSymbolAdminController {
     }
 
     @PatchMapping("/{id}/official")
+    @PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS')")
     @AuditLog(module = "SYMBOLS", action = "SET_OFFICIAL_SYMBOL", description = "Definição de símbolo oficial")
     @Operation(summary = "Definir símbolo como a versão oficial da categoria")
     public ResponseEntity<ClubSymbolResponse> setOfficial(@PathVariable UUID id) {
@@ -86,6 +91,7 @@ public class ClubSymbolAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS')")
     @AuditLog(module = "SYMBOLS", action = "DELETE_SYMBOL", description = "Exclusão de símbolo oficial")
     @Operation(summary = "Excluir símbolo (Soft delete)")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
@@ -94,6 +100,7 @@ public class ClubSymbolAdminController {
     }
 
     @PostMapping(value = "/upload-image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'symbols', 'SYMBOLS')")
     @Operation(summary = "Upload de imagem principal ou item de galeria do símbolo")
     public ResponseEntity<Map<String, String>> uploadImage(
             @RequestParam(value = "file", required = false) MultipartFile file,

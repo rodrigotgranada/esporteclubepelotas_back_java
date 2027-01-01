@@ -21,34 +21,37 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/kits/admin")
 @RequiredArgsConstructor
-@PreAuthorize("@rbac.canWrite(authentication, 'kits', 'KITS')")
-
 public class ClubKitAdminController {
 
     private final ClubKitService kitService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'kits', 'KITS')")
     public ResponseEntity<List<ClubKitResponse>> listAll() {
         return ResponseEntity.ok(kitService.listAllForAdmin());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'kits', 'KITS')")
     public ResponseEntity<ClubKitResponse> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(kitService.getById(id));
     }
 
     @GetMapping("/competitions")
+    @PreAuthorize("@rbac.canRead(authentication, 'kits', 'KITS')")
     public ResponseEntity<List<String>> listDistinctCompetitions() {
         return ResponseEntity.ok(kitService.listAllDistinctCompetitions());
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'kits', 'KITS')")
     @AuditLog(module = "KITS", action = "CREATE_KIT", description = "Cadastro de manto oficial")
     public ResponseEntity<ClubKitResponse> create(@Valid @RequestBody ClubKitRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(kitService.createKit(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'kits', 'KITS')")
     @AuditLog(module = "KITS", action = "UPDATE_KIT", description = "Atualização de manto oficial")
     public ResponseEntity<ClubKitResponse> update(
             @PathVariable UUID id,
@@ -58,12 +61,14 @@ public class ClubKitAdminController {
     }
 
     @PatchMapping("/{id}/toggle-current")
+    @PreAuthorize("@rbac.canWrite(authentication, 'kits', 'KITS')")
     @AuditLog(module = "KITS", action = "TOGGLE_CURRENT_KIT", description = "Alternar status oficial de manto")
     public ResponseEntity<ClubKitResponse> toggleCurrent(@PathVariable UUID id) {
         return ResponseEntity.ok(kitService.toggleCurrent(id));
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'kits', 'KITS')")
     @AuditLog(module = "KITS", action = "DELETE_KIT", description = "Exclusão de manto oficial")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
         kitService.deleteKit(id);
@@ -71,6 +76,7 @@ public class ClubKitAdminController {
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'kits', 'KITS')")
     public ResponseEntity<Map<String, String>> upload(
             @RequestParam("file") MultipartFile file
     ) {

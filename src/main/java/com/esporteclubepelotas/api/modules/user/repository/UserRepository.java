@@ -82,6 +82,13 @@ public interface UserRepository extends JpaRepository<User, String>, JpaSpecific
     @Query("SELECT DISTINCT u.id FROM User u LEFT JOIN u.roles r WHERE u.role.id IN :roleIds OR r.id IN :roleIds")
     List<String> findUserIdsByRoleIds(@Param("roleIds") Collection<String> roleIds);
 
+    @Query("SELECT DISTINCT u.id FROM User u JOIN u.permissionGroups g WHERE g.id IN :groupIds")
+    List<String> findUserIdsByPermissionGroupIds(@Param("groupIds") Collection<String> groupIds);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "DELETE FROM user_permission_groups WHERE group_id = :groupId", nativeQuery = true)
+    void deletePermissionGroupLinks(@Param("groupId") String groupId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE User u SET u.tokenVersion = u.tokenVersion + 1 WHERE u.id IN :userIds")
     int incrementTokenVersionByUserIds(@Param("userIds") Collection<String> userIds);

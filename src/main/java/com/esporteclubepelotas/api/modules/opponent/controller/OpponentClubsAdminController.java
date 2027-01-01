@@ -21,29 +21,32 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/opponents/admin")
 @RequiredArgsConstructor
-@PreAuthorize("@rbac.canWrite(authentication, 'clubs', 'CLUBS', 'module:matches')")
 
 public class OpponentClubsAdminController {
 
     private final OpponentClubService clubService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'clubs', 'CLUBS', 'module:matches')")
     public ResponseEntity<List<OpponentClubResponse>> getAll(@RequestParam(required = false) String query) {
         return ResponseEntity.ok(clubService.findAll(query));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'clubs', 'CLUBS', 'module:matches')")
     public ResponseEntity<OpponentClubResponse> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(clubService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'clubs', 'CLUBS', 'module:matches')")
     @AuditLog(module = "OPPONENTS", action = "CREATE_OPPONENT", description = "Cadastro de clube adversário")
     public ResponseEntity<OpponentClubResponse> create(@Valid @RequestBody OpponentClubRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(clubService.create(request));
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'clubs', 'CLUBS', 'module:matches')")
     @AuditLog(module = "OPPONENTS", action = "UPDATE_OPPONENT", description = "Atualização de clube adversário")
     public ResponseEntity<OpponentClubResponse> update(
             @PathVariable UUID id,
@@ -53,6 +56,7 @@ public class OpponentClubsAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'clubs', 'CLUBS', 'module:matches')")
     @AuditLog(module = "OPPONENTS", action = "DELETE_OPPONENT", description = "Exclusão de clube adversário")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
         clubService.delete(id);
@@ -60,6 +64,7 @@ public class OpponentClubsAdminController {
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'clubs', 'CLUBS', 'module:matches')")
     public ResponseEntity<Map<String, String>> uploadBadge(
             @RequestParam(value = "file", required = false) MultipartFile file,
             @RequestParam(value = "badge", required = false) MultipartFile badge

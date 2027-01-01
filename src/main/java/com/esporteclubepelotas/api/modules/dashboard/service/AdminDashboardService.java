@@ -81,41 +81,77 @@ public class AdminDashboardService {
         boolean isOwner = principal != null && principal.hasRole("OWNER");
         boolean isSystemAdmin = isOwner || (principal != null && principal.hasRole("ADMIN"));
 
+        boolean canNews = isSystemAdmin || hasModuleAccess(principal, "news", "youth", "female");
+        boolean canNewsletter = isSystemAdmin || hasModuleAccess(principal, "newsletter");
+        boolean canMembership = isSystemAdmin || hasModuleAccess(principal, "membership");
+        boolean canFootball = isSystemAdmin || hasModuleAccess(principal, "football", "youth", "female", "matches");
+        boolean canCommercial = isSystemAdmin || hasModuleAccess(principal, "sponsors", "promotions", "settings");
+        boolean canMatch = isSystemAdmin || hasModuleAccess(principal, "matches", "football");
+        boolean canPolls = isSystemAdmin || hasModuleAccess(principal, "polls");
+        boolean canPortalHealth = isSystemAdmin || hasModuleAccess(principal, "settings", "store");
+        boolean canHeritage = isSystemAdmin
+                || (principal != null && principal.hasRole("EDITOR"))
+                || hasModuleAccess(principal, "idols", "history", "kits", "symbols", "transparency", "stadium", "anthem");
+        boolean canUsers = isSystemAdmin || hasModuleAccess(principal, "users");
+
         Instant now = Instant.now();
 
         return AdminDashboardSummaryDto.builder()
-                .news(buildNewsSummary())
-                .newsletter(NewsletterSummary.builder()
+                .news(canNews ? buildNewsSummary() : null)
+                .newsletter(canNewsletter ? NewsletterSummary.builder()
                         .activeSubscribersCount(newsletterSubscriberRepository.countByActiveTrue())
-                        .build())
-                .membership(MembershipSummary.builder()
+                        .build() : null)
+                .membership(canMembership ? MembershipSummary.builder()
                         .activePlansCount(membershipPlanRepository.countByActiveTrueAndDeletedAtIsNull())
                         .pendingLeadsCount(membershipLeadRepository.countByStatus("PENDING"))
                         .activeSociosCount(userRepository.countByIsSocioTrue())
                         .syncedMembersCacheCount(memberCacheRepository.count())
-                        .build())
-                .football(FootballSummary.builder()
+                        .build() : null)
+                .football(canFootball ? FootballSummary.builder()
                         .activeAthletesCount(athleteRepository.countByIsActiveTrue())
                         .youthAthletesCount(athleteRepository.countByIsActiveTrueAndAthleteType(AthleteType.YOUTH))
                         .femaleAthletesCount(athleteRepository.countByIsActiveTrueAndGender(AthleteGender.FEMALE))
                         .activeChampionshipsCount(championshipRepository.countByDeletedAtIsNullAndIsActiveTrue())
                         .activeMatchesCount(matchRepository.countByDeletedAtIsNull())
-                        .build())
-                .commercial(buildCommercialSummary(now))
-                .nextMatch(buildNextMatchSummary(now))
-                .activePoll(buildActivePollSummary())
-                .portalStatus(buildPortalStatusSummary())
-                .heritage(HeritageSummary.builder()
+                        .build() : null)
+                .commercial(canCommercial ? buildCommercialSummary(now) : null)
+                .nextMatch(canMatch ? buildNextMatchSummary(now) : null)
+                .activePoll(canPolls ? buildActivePollSummary() : null)
+                .portalStatus(canPortalHealth ? buildPortalStatusSummary() : null)
+                .heritage(canHeritage ? HeritageSummary.builder()
                         .idolsCount(idolRepository.countByIsActiveTrue())
                         .timelineEventsCount(timelineEventRepository.countByIsActiveTrue())
                         .kitsCount(clubKitRepository.countByIsActiveTrueAndDeletedAtIsNull())
                         .symbolsCount(clubSymbolRepository.countByIsActiveTrueAndDeletedAtIsNull())
                         .transparencyDocsCount(transparencyDocumentRepository.countByPublishedTrue())
-                        .build())
-                .users(isSystemAdmin ? buildUserStatsSummary() : null)
+                        .build() : null)
+                .users(canUsers ? buildUserStatsSummary() : null)
                 .recentAuditLogs(isSystemAdmin ? buildRecentAuditLogs() : null)
                 .ownerSystemHealth(isOwner ? buildOwnerSystemHealth() : null)
                 .build();
+    }
+
+    private boolean hasModuleAccess(UserPrincipal principal, String... slugs) {
+        if (principal == null) return false;
+        List<String> perms = principal.getPermissions();
+        if (perms != null && perms.contains("*")) return true;
+        for (String slug : slugs) {
+            if (slug == null || slug.isBlank()) continue;
+            String s = slug.trim().toLowerCase(java.util.Locale.ROOT);
+            if (principal.hasRole(s.toUpperCase(java.util.Locale.ROOT))) {
+                return true;
+            }
+            if (perms != null && (perms.contains(s + ".read")
+                    || perms.contains(s + ".view")
+                    || perms.contains(s + ".create")
+                    || perms.contains(s + ".update")
+                    || perms.contains(s + ".delete")
+                    || perms.contains(s + ".manage")
+                    || ("history".equals(s) && perms.contains("timeline.manage")))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private NewsSummary buildNewsSummary() {

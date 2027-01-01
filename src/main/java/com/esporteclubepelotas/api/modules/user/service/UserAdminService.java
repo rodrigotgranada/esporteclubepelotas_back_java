@@ -12,7 +12,9 @@ import com.esporteclubepelotas.api.modules.auth.dto.UserSummaryDto;
 import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateDefaults;
 import com.esporteclubepelotas.api.modules.emailtemplate.helper.EmailTemplateRenderer.RenderedEmail;
 import com.esporteclubepelotas.api.modules.emailtemplate.service.EmailTemplateService;
+import com.esporteclubepelotas.api.modules.role.entity.PermissionGroup;
 import com.esporteclubepelotas.api.modules.role.entity.Role;
+import com.esporteclubepelotas.api.modules.role.repository.PermissionGroupRepository;
 import com.esporteclubepelotas.api.modules.role.repository.RoleRepository;
 import com.esporteclubepelotas.api.modules.user.dto.AdminUpdateUserDto;
 import com.esporteclubepelotas.api.modules.user.dto.CheckAvailabilityResponseDto;
@@ -54,6 +56,7 @@ public class UserAdminService {
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
+    private final PermissionGroupRepository permissionGroupRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthTokenStateService authTokenStateService;
     private final StorageService storageService;
@@ -210,6 +213,9 @@ public class UserAdminService {
                 .preferences(dto.getPreferences())
                 .build();
         user.assignRoles(targetRoles);
+        if (dto.getPermissionGroupIds() != null && !dto.getPermissionGroupIds().isEmpty()) {
+            user.assignPermissionGroups(resolveRequestedPermissionGroups(dto.getPermissionGroupIds()));
+        }
 
         User savedUser = userRepository.save(user);
         webSocketHandler.broadcastAfterCommit("users", "CREATED", savedUser.getId(), null);
@@ -234,6 +240,10 @@ public class UserAdminService {
                 || (dto.getRole() != null && !dto.getRole().isBlank())) {
             List<Role> requestedRoles = resolveRequestedRoles(dto.getRoleIds(), dto.getRole(), false);
             applyRoleUpdateWithHierarchyCheck(user, requestedRoles, actorRoles);
+        }
+        if (dto.getPermissionGroupIds() != null) {
+            List<PermissionGroup> requestedGroups = resolveRequestedPermissionGroups(dto.getPermissionGroupIds());
+            applyPermissionGroupUpdate(user, requestedGroups);
         }
 
         if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
@@ -352,19 +362,67 @@ public class UserAdminService {
 
     @Transactional
     public UserSummaryDto updateUserRoles(String userId, List<String> roleIdentifiers, Collection<String> actorRoles) {
+        return updateUserAccess(userId, roleIdentifiers, null, actorRoles);
+    }
+
+    @Transactional
+    public UserSummaryDto updateUserAccess(
+            String userId,
+            List<String> roleIdentifiers,
+            List<String> permissionGroupIds,
+            Collection<String> actorRoles
+    ) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
         UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "edit");
 
-        List<Role> resolvedRoles = resolveRequestedRoles(roleIdentifiers, null, false);
-        applyRoleUpdateWithHierarchyCheck(user, resolvedRoles, actorRoles);
+        if (roleIdentifiers != null && !roleIdentifiers.isEmpty()) {
+            List<Role> resolvedRoles = resolveRequestedRoles(roleIdentifiers, null, false);
+            applyRoleUpdateWithHierarchyCheck(user, resolvedRoles, actorRoles);
+        } else if (permissionGroupIds == null) {
+            throw new BusinessException("Selecione ao menos um cargo (role) para o usuário.");
+        }
+
+        if (permissionGroupIds != null) {
+            List<PermissionGroup> resolvedGroups = resolveRequestedPermissionGroups(permissionGroupIds);
+            applyPermissionGroupUpdate(user, resolvedGroups);
+        }
 
         user.setTokenVersion(user.getTokenVersion() + 1);
         User saved = userRepository.save(user);
         authTokenStateService.evictUserTokenState(userId);
         webSocketHandler.broadcastAfterCommit("users", "UPDATED", saved.getId(), null);
         return UserSummaryDto.fromEntity(saved);
+    }
+
+    private List<PermissionGroup> resolveRequestedPermissionGroups(List<String> groupIds) {
+        if (groupIds == null || groupIds.isEmpty()) {
+            return List.of();
+        }
+        Set<PermissionGroup> resolved = new LinkedHashSet<>();
+        for (String raw : groupIds) {
+            if (raw == null || raw.isBlank()) continue;
+            String trimmed = raw.trim();
+            PermissionGroup found = permissionGroupRepository.findById(trimmed)
+                    .or(() -> permissionGroupRepository.findByName(trimmed.toUpperCase(java.util.Locale.ROOT)))
+                    .orElseThrow(() -> new ResourceNotFoundException("Grupo de Permissões", "id/name", trimmed));
+            resolved.add(found);
+        }
+        return new ArrayList<>(resolved);
+    }
+
+    private void applyPermissionGroupUpdate(User user, List<PermissionGroup> nextGroups) {
+        Set<String> existingIds = user.getEffectivePermissionGroups().stream()
+                .map(PermissionGroup::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        Set<String> nextIds = nextGroups.stream()
+                .map(PermissionGroup::getId)
+                .collect(java.util.stream.Collectors.toSet());
+        if (!existingIds.equals(nextIds)) {
+            user.assignPermissionGroups(nextGroups);
+            user.setTokenVersion(user.getTokenVersion() + 1);
+        }
     }
 
     private List<Role> resolveRequestedRoles(List<String> roleIds, String singleRole, boolean fallbackToUser) {

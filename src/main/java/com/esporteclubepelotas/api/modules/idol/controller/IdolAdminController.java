@@ -27,7 +27,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/idols/admin")
 @RequiredArgsConstructor
-@PreAuthorize("@rbac.canWrite(authentication, 'idols', 'EDITOR', 'IDOLS')")
 @Tag(name = "Ídolos (Gestão Administrativa)", description = "CRUD de Ídolos, Fotos e Galerias Históricas")
 
 public class IdolAdminController {
@@ -35,6 +34,7 @@ public class IdolAdminController {
     private final IdolAdminService idolAdminService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'idols', 'IDOLS')")
     @Operation(summary = "Listar ídolos para o painel administrativo")
     public ResponseEntity<GetIdolsResponseDto> findAll(
             @RequestParam(defaultValue = "1") int page,
@@ -46,12 +46,14 @@ public class IdolAdminController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'idols', 'IDOLS')")
     @Operation(summary = "Obter detalhes de um ídolo para edição por ID")
     public ResponseEntity<IdolDto> findById(@PathVariable String id) {
         return ResponseEntity.ok(idolAdminService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'idols', 'IDOLS')")
     @AuditLog(module = "IDOLS", action = "CREATE_IDOL", description = "Cadastro de ídolo")
     @Operation(summary = "Cadastrar um novo ídolo no Memorial")
     public ResponseEntity<IdolDto> create(
@@ -62,6 +64,7 @@ public class IdolAdminController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'idols', 'IDOLS')")
     @AuditLog(module = "IDOLS", action = "UPDATE_IDOL", description = "Atualização de ídolo")
     @Operation(summary = "Atualizar dados de um ídolo existente")
     public ResponseEntity<IdolDto> update(
@@ -73,6 +76,7 @@ public class IdolAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'idols', 'IDOLS')")
     @AuditLog(module = "IDOLS", action = "DELETE_IDOL", description = "Exclusão de ídolo")
     @Operation(summary = "Exclusão lógica de um ídolo (soft delete)")
     public ResponseEntity<Map<String, Object>> delete(@PathVariable String id) {
@@ -80,6 +84,7 @@ public class IdolAdminController {
     }
 
     @PostMapping(value = "/upload-photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'idols', 'IDOLS')")
     @Operation(summary = "Upload prévio da foto principal do ídolo")
     public ResponseEntity<Map<String, String>> uploadStandalonePhoto(
             @RequestParam(value = "file", required = false) MultipartFile file,
@@ -90,6 +95,7 @@ public class IdolAdminController {
     }
 
     @PostMapping(value = "/upload-gallery", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'idols', 'IDOLS')")
     @Operation(summary = "Upload prévio de fotos para a galeria histórica do ídolo")
     public ResponseEntity<Map<String, Object>> uploadStandaloneGallery(
             @RequestParam(value = "files", required = false) List<MultipartFile> files,
@@ -102,6 +108,7 @@ public class IdolAdminController {
     }
 
     @PostMapping(value = "/{id}/photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'idols', 'IDOLS')")
     @Operation(summary = "Upload da foto principal do ídolo")
     public ResponseEntity<Map<String, String>> uploadPhoto(
             @PathVariable String id,
@@ -110,6 +117,7 @@ public class IdolAdminController {
     }
 
     @PostMapping(value = "/{id}/gallery", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'idols', 'IDOLS')")
     @Operation(summary = "Upload de fotos para a galeria histórica do ídolo")
     public ResponseEntity<Map<String, Object>> uploadGallery(
             @PathVariable String id,

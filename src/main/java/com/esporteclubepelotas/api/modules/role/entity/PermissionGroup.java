@@ -35,6 +35,10 @@ public class PermissionGroup {
     @Column(length = 255)
     private String description;
 
+    @Column(name = "can_access_admin", nullable = false)
+    @Builder.Default
+    private boolean canAccessAdmin = true;
+
     @ElementCollection(fetch = FetchType.EAGER)
     @BatchSize(size = 30)
     @CollectionTable(name = "permission_group_permissions", joinColumns = @JoinColumn(name = "group_id"))

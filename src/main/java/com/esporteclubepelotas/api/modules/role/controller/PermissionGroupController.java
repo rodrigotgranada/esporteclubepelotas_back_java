@@ -28,14 +28,14 @@ public class PermissionGroupController {
     private final PermissionGroupService permissionGroupService;
 
     @GetMapping
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canRead(authentication, 'users', 'roles.read', 'roles.manage')")
     @Operation(summary = "Listar grupos pré-cadastrados de permissões")
     public ResponseEntity<List<PermissionGroup>> findAll() {
         return ResponseEntity.ok(permissionGroupService.findAll());
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canRead(authentication, 'users', 'roles.read', 'roles.manage')")
     @Operation(summary = "Obter detalhes de um grupo de permissões")
     public ResponseEntity<PermissionGroup> findById(@PathVariable String id) {
         return ResponseEntity.ok(permissionGroupService.findById(id));

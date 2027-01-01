@@ -23,25 +23,27 @@ import java.util.UUID;
 @RequestMapping("/admin/polls")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'polls', 'EDITOR', 'POLLS')")
 @Tag(name = "Enquetes Oficiais (Admin)", description = "CRUD de enquetes, opções, ativação e apuração")
 public class PollAdminController {
 
     private final PollService pollService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'polls', 'POLLS')")
     @Operation(summary = "Listar todas as enquetes cadastradas")
     public ResponseEntity<List<PollDto>> listAll() {
         return ResponseEntity.ok(pollService.listAllAdmin());
     }
 
     @GetMapping("/{id}/votes")
+    @PreAuthorize("@rbac.canRead(authentication, 'polls', 'POLLS')")
     @Operation(summary = "Listar votos registrados e participantes de uma enquete")
     public ResponseEntity<List<PollVoteRecordDto>> listVotes(@PathVariable UUID id) {
         return ResponseEntity.ok(pollService.listVotesAdmin(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'polls', 'POLLS')")
     @AuditLog(module = "POLLS", action = "CREATE_POLL", description = "Criação de nova enquete oficial")
     @Operation(summary = "Criar nova enquete com opções de resposta")
     public ResponseEntity<PollDto> create(@Valid @RequestBody CreatePollDto dto) {
@@ -49,6 +51,7 @@ public class PollAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'polls', 'POLLS')")
     @AuditLog(module = "POLLS", action = "UPDATE_POLL", description = "Atualização de enquete oficial")
     @Operation(summary = "Atualizar informações de uma enquete")
     public ResponseEntity<PollDto> update(
@@ -59,6 +62,7 @@ public class PollAdminController {
     }
 
     @PatchMapping("/{id}/toggle-active")
+    @PreAuthorize("@rbac.canWrite(authentication, 'polls', 'POLLS')")
     @AuditLog(module = "POLLS", action = "TOGGLE_POLL_STATUS", description = "Alternar status ativo/encerrado da enquete")
     @Operation(summary = "Ativar ou encerrar enquete")
     public ResponseEntity<PollDto> toggleActive(@PathVariable UUID id) {
@@ -66,6 +70,7 @@ public class PollAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'polls', 'POLLS')")
     @AuditLog(module = "POLLS", action = "DELETE_POLL", description = "Exclusão de enquete oficial")
     @Operation(summary = "Excluir enquete e votos associados")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {

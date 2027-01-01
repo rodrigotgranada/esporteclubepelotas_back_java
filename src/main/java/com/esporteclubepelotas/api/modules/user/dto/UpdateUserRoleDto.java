@@ -16,5 +16,6 @@ import java.util.List;
 public class UpdateUserRoleDto {
     private String role;
     private List<String> roleIds;
+    private List<String> permissionGroupIds;
 }
 

@@ -24,25 +24,26 @@ import java.util.UUID;
 @RequestMapping("/admin/anthem")
 @RequiredArgsConstructor
 @Tag(name = "Admin - Hino Oficial", description = "Gestão de versões, letras, áudios e histórico do Hino Oficial")
-@PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM', 'HISTORY')")
-
 public class ClubAnthemAdminController {
 
     private final ClubAnthemService anthemService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'anthem', 'ANTHEM')")
     @Operation(summary = "Listar todas as versões do hino cadastradas")
     public ResponseEntity<List<ClubAnthemResponse>> listAll() {
         return ResponseEntity.ok(anthemService.listAllForAdmin());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'anthem', 'ANTHEM')")
     @Operation(summary = "Obter dados de uma versão específica do hino")
     public ResponseEntity<ClubAnthemResponse> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(anthemService.getAnthemById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM')")
     @AuditLog(module = "ANTHEM", action = "CREATE_ANTHEM", description = "Cadastro de versão do hino")
     @Operation(summary = "Cadastrar nova versão do hino")
     public ResponseEntity<ClubAnthemResponse> create(@Valid @RequestBody ClubAnthemRequest request) {
@@ -50,6 +51,7 @@ public class ClubAnthemAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM')")
     @AuditLog(module = "ANTHEM", action = "UPDATE_ANTHEM", description = "Atualização de versão do hino")
     @Operation(summary = "Atualizar versão do hino")
     public ResponseEntity<ClubAnthemResponse> update(
@@ -60,6 +62,7 @@ public class ClubAnthemAdminController {
     }
 
     @PatchMapping("/{id}/official")
+    @PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM')")
     @AuditLog(module = "ANTHEM", action = "SET_OFFICIAL_ANTHEM", description = "Definição de versão oficial do hino")
     @Operation(summary = "Definir versão do hino como a oficial principal do clube")
     public ResponseEntity<ClubAnthemResponse> setOfficial(@PathVariable UUID id) {
@@ -67,6 +70,7 @@ public class ClubAnthemAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM')")
     @AuditLog(module = "ANTHEM", action = "DELETE_ANTHEM", description = "Exclusão de versão do hino")
     @Operation(summary = "Excluir versão do hino (Soft delete)")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {
@@ -75,6 +79,7 @@ public class ClubAnthemAdminController {
     }
 
     @PostMapping(value = "/upload-audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM')")
     @Operation(summary = "Upload de arquivo de áudio do hino")
     public ResponseEntity<Map<String, String>> uploadAudio(
             @RequestParam(value = "file", required = false) MultipartFile file,
@@ -85,6 +90,7 @@ public class ClubAnthemAdminController {
     }
 
     @PostMapping(value = "/upload-cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'anthem', 'ANTHEM')")
     @Operation(summary = "Upload de capa/imagem representativa da versão do hino")
     public ResponseEntity<Map<String, String>> uploadCover(
             @RequestParam(value = "file", required = false) MultipartFile file,
