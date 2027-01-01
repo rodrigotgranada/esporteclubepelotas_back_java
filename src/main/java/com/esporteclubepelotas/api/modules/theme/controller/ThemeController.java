@@ -35,7 +35,7 @@ public class ThemeController {
 
     @GetMapping
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.view', 'settings.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canRead(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Lista todos os temas cadastrados (Admin)")
     public ResponseEntity<List<ThemeResponseDto>> findAll() {
         return ResponseEntity.ok(themeService.findAll());
@@ -43,7 +43,7 @@ public class ThemeController {
 
     @GetMapping("/{id}")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.view', 'settings.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canRead(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Busca detalhes de um tema por ID (Admin)")
     public ResponseEntity<ThemeResponseDto> findById(@PathVariable Long id) {
         return ResponseEntity.ok(themeService.findById(id));
@@ -52,7 +52,7 @@ public class ThemeController {
     @PostMapping
     @AuditLog(module = "THEMES", action = "CREATE_THEME", description = "Criação de campanha/tema")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Cadastra um novo tema ou campanha sazonal (Admin)")
     public ResponseEntity<ThemeResponseDto> create(@Valid @RequestBody ThemeRequestDto dto) {
         ThemeResponseDto created = themeService.create(dto);
@@ -62,7 +62,7 @@ public class ThemeController {
     @PatchMapping("/{id}")
     @AuditLog(module = "THEMES", action = "UPDATE_THEME", description = "Atualização de tema")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Atualiza parcialmente os dados ou cores de um tema (Admin)")
     public ResponseEntity<ThemeResponseDto> update(@PathVariable Long id, @Valid @RequestBody ThemeRequestDto dto) {
         return ResponseEntity.ok(themeService.update(id, dto));
@@ -71,7 +71,7 @@ public class ThemeController {
     @PostMapping("/{id}/activate")
     @AuditLog(module = "THEMES", action = "ACTIVATE_THEME", description = "Ativação de tema")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Ativa um tema (Admin)")
     public ResponseEntity<Map<String, Object>> activate(@PathVariable Long id) {
         themeService.activate(id);
@@ -81,7 +81,7 @@ public class ThemeController {
     @PostMapping("/{id}/deactivate")
     @AuditLog(module = "THEMES", action = "DEACTIVATE_THEME", description = "Desativação de tema")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Desativa um tema de campanha (Admin)")
     public ResponseEntity<Map<String, Object>> deactivate(@PathVariable Long id) {
         themeService.deactivate(id);
@@ -91,7 +91,7 @@ public class ThemeController {
     @DeleteMapping("/{id}")
     @AuditLog(module = "THEMES", action = "DELETE_THEME", description = "Exclusão de tema")
     @SecurityRequirement(name = "bearerAuth")
-    @PreAuthorize("hasAnyAuthority('settings.manage', 'ROLE_ADMIN', 'ROLE_OWNER')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'settings', 'settings.manage')")
     @Operation(summary = "Exclui um tema não-padrão (Admin)")
     public ResponseEntity<Map<String, Object>> delete(@PathVariable Long id) {
         themeService.delete(id);

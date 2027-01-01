@@ -41,6 +41,7 @@ public class CreateUserDto {
     private String phone;
     private String role;
     private List<String> roleIds;
+    private List<String> permissionGroupIds;
     private String avatarUrl;
     private Boolean mustChangePassword;
 

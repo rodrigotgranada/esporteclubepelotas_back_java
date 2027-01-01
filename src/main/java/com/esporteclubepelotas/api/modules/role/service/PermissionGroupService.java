@@ -2,17 +2,21 @@ package com.esporteclubepelotas.api.modules.role.service;
 
 import com.esporteclubepelotas.api.common.exception.BusinessException;
 import com.esporteclubepelotas.api.common.exception.ResourceNotFoundException;
+import com.esporteclubepelotas.api.common.security.AuthTokenStateService;
 import com.esporteclubepelotas.api.common.websocket.PortalWebSocketHandler;
 import com.esporteclubepelotas.api.modules.role.dto.CreatePermissionGroupDto;
 import com.esporteclubepelotas.api.modules.role.dto.UpdatePermissionGroupDto;
 import com.esporteclubepelotas.api.modules.role.entity.PermissionGroup;
 import com.esporteclubepelotas.api.modules.role.repository.PermissionGroupRepository;
+import com.esporteclubepelotas.api.modules.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
@@ -23,6 +27,8 @@ import java.util.Locale;
 public class PermissionGroupService {
 
     private final PermissionGroupRepository permissionGroupRepository;
+    private final UserRepository userRepository;
+    private final AuthTokenStateService authTokenStateService;
     private final PortalWebSocketHandler webSocketHandler;
 
     public List<PermissionGroup> findAll() {
@@ -50,6 +56,7 @@ public class PermissionGroupService {
                 .label(dto.getLabel().trim())
                 .description(dto.getDescription() != null ? dto.getDescription().trim() : "")
                 .permissions(sanitizePermissions(dto.getPermissions()))
+                .canAccessAdmin(!Boolean.FALSE.equals(dto.getCanAccessAdmin()))
                 .build();
 
         PermissionGroup saved = permissionGroupRepository.save(group);
@@ -63,6 +70,7 @@ public class PermissionGroupService {
         PermissionGroup group = permissionGroupRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Grupo de Permissões", "id", id));
 
+        boolean securityChanged = false;
         if (dto.getLabel() != null && !dto.getLabel().isBlank()) {
             group.setLabel(dto.getLabel().trim());
         }
@@ -70,10 +78,22 @@ public class PermissionGroupService {
             group.setDescription(dto.getDescription().trim());
         }
         if (dto.getPermissions() != null) {
-            group.setPermissions(sanitizePermissions(dto.getPermissions()));
+            List<String> nextPerms = sanitizePermissions(dto.getPermissions());
+            List<String> beforePerms = group.getPermissions() != null ? group.getPermissions() : List.of();
+            if (!new HashSet<>(beforePerms).equals(new HashSet<>(nextPerms)) || beforePerms.size() != nextPerms.size()) {
+                group.setPermissions(nextPerms);
+                securityChanged = true;
+            }
+        }
+        if (dto.getCanAccessAdmin() != null && dto.getCanAccessAdmin() != group.isCanAccessAdmin()) {
+            group.setCanAccessAdmin(dto.getCanAccessAdmin());
+            securityChanged = true;
         }
 
         PermissionGroup saved = permissionGroupRepository.save(group);
+        if (securityChanged) {
+            revokeSessionsForPermissionGroups(List.of(saved.getId()));
+        }
         detachPermissions(saved);
         webSocketHandler.broadcastAfterCommit("permission-groups", "UPDATED", saved.getId());
         return saved;
@@ -83,8 +103,23 @@ public class PermissionGroupService {
     public void delete(String id) {
         PermissionGroup group = permissionGroupRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Grupo de Permissões", "id", id));
+        revokeSessionsForPermissionGroups(List.of(id));
+        userRepository.deletePermissionGroupLinks(id);
         permissionGroupRepository.delete(group);
         webSocketHandler.broadcastAfterCommit("permission-groups", "DELETED", id);
+    }
+
+    @Transactional
+    public void revokeSessionsForPermissionGroups(Collection<String> groupIds) {
+        if (groupIds == null || groupIds.isEmpty()) return;
+        List<String> affectedUserIds = userRepository.findUserIdsByPermissionGroupIds(groupIds);
+        if (affectedUserIds.isEmpty()) return;
+
+        userRepository.incrementTokenVersionByUserIds(affectedUserIds);
+        for (String userId : affectedUserIds) {
+            authTokenStateService.evictUserTokenState(userId);
+        }
+        log.info("🔒 Sessões revalidadas (tokenVersion++) para {} usuário(s) devido à alteração de Grupo(s) de Permissões.", affectedUserIds.size());
     }
 
     private List<String> sanitizePermissions(List<String> permissions) {

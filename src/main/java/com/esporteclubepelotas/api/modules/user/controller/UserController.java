@@ -43,7 +43,7 @@ public class UserController {
     private final Validator validator;
 
     @GetMapping
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canRead(authentication, 'users', 'users.manage')")
     @Operation(summary = "Listar usuários com filtros e paginação")
     public ResponseEntity<PageResponseDto<UserSummaryDto>> listUsers(
             @RequestParam(defaultValue = "1") int page,
@@ -69,7 +69,7 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canRead(authentication, 'users', 'users.manage')")
     @Operation(summary = "Obter dados completos de um usuário por ID")
     public ResponseEntity<UserSummaryDto> getUserById(@PathVariable String id) {
         return ResponseEntity.ok(userAdminService.getUserById(id));
@@ -86,7 +86,7 @@ public class UserController {
     }
 
     @PostMapping(value = "/admin/upload-avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @Operation(summary = "Upload prévio de foto de perfil antes de persistir os dados cadastrais do usuário")
     public ResponseEntity<Map<String, String>> uploadStandaloneAvatar(
             @RequestPart(value = "file", required = false) MultipartFile file,
@@ -97,7 +97,7 @@ public class UserController {
     }
 
     @PostMapping(value = "/admin/create", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "CREATE_USER", description = "Criação de usuário via painel administrativo")
     @Operation(summary = "Criação direta de usuário pelo Painel Administrativo")
     public ResponseEntity<UserSummaryDto> adminCreate(
@@ -111,7 +111,7 @@ public class UserController {
     }
 
     @PatchMapping("/admin/{id}")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "UPDATE_USER", description = "Edição cadastral de usuário")
     @Operation(summary = "Edição cadastral de usuário pelo Administrador")
     public ResponseEntity<UserSummaryDto> adminUpdate(
@@ -123,7 +123,7 @@ public class UserController {
     }
 
     @PostMapping(value = "/admin/{id}/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "UPDATE_AVATAR", description = "Alteração de foto de perfil de usuário pelo Admin")
     @Operation(summary = "Upload de foto de perfil de qualquer usuário pelo Admin")
     public ResponseEntity<Map<String, String>> adminUpdateAvatar(
@@ -139,7 +139,7 @@ public class UserController {
     }
 
     @DeleteMapping("/admin/{id}/avatar")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "DELETE_AVATAR", description = "Remoção de foto de perfil de usuário pelo Admin")
     @Operation(summary = "Remoção de foto de perfil de um usuário pelo Admin")
     public ResponseEntity<UserSummaryDto> adminDeleteAvatar(
@@ -149,9 +149,9 @@ public class UserController {
     }
 
     @PatchMapping({"/admin/{id}/role", "/{id}/role"})
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "CHANGE_ROLE", description = "Alteração de perfil/roles de usuário")
-    @Operation(summary = "Alteração de cargos/roles de um usuário")
+    @Operation(summary = "Alteração de cargos/roles e grupos de permissões de um usuário")
     public ResponseEntity<UserSummaryDto> updateRole(
             @PathVariable String id,
             @RequestBody com.esporteclubepelotas.api.modules.user.dto.UpdateUserRoleDto payload,
@@ -162,11 +162,11 @@ public class UserController {
                         ? java.util.List.of(payload.getRole())
                         : java.util.List.of());
         java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
-        return ResponseEntity.ok(userAdminService.updateUserRoles(id, requested, actorRoles));
+        return ResponseEntity.ok(userAdminService.updateUserAccess(id, requested, payload.getPermissionGroupIds(), actorRoles));
     }
 
     @PatchMapping({"/admin/{id}/status", "/{id}/status"})
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "CHANGE_STATUS", description = "Alteração de status do usuário (ativo/inativo)")
     @Operation(summary = "Alteração de status (ativo, bloqueado, suspenso) de um usuário")
     public ResponseEntity<UserSummaryDto> updateStatus(
@@ -178,7 +178,7 @@ public class UserController {
     }
 
     @DeleteMapping("/admin/{id}")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "DELETE_USER", description = "Exclusão lógica (soft-delete) de usuário")
     @Operation(summary = "Exclusão lógica (soft-delete) de usuário")
     public ResponseEntity<Map<String, Boolean>> adminSoftDelete(
@@ -189,7 +189,7 @@ public class UserController {
     }
 
     @PostMapping("/admin/{id}/resend-verification")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "RESEND_VERIFICATION", description = "Reenvio de código de ativação pelo Admin")
     @Operation(summary = "Reenviar e-mail com código de ativação pelo Admin")
     public ResponseEntity<Map<String, Boolean>> adminResendVerification(
@@ -200,7 +200,7 @@ public class UserController {
     }
 
     @PostMapping("/admin/{id}/force-password-reset")
-    @PreAuthorize("hasRole('OWNER') or hasRole('ADMIN')")
+    @PreAuthorize("@rbac.canWrite(authentication, 'users', 'users.manage')")
     @AuditLog(module = "users", action = "FORCE_PASSWORD_RESET", description = "Disparo de redefinição de senha pelo Admin")
     @Operation(summary = "Disparar e-mail de redefinição forçada de senha pelo Admin")
     public ResponseEntity<Map<String, Boolean>> adminForcePasswordReset(

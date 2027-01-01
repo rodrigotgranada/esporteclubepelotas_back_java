@@ -23,7 +23,6 @@ import java.util.UUID;
 @RequestMapping("/timeline/admin/categories")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'history', 'timeline.manage', 'HISTORY', 'EDITOR')")
 @Tag(name = "Categorias da Linha do Tempo (Gestão)", description = "CRUD de categorias para os marcos históricos")
 
 public class TimelineCategoryAdminController {
@@ -31,12 +30,14 @@ public class TimelineCategoryAdminController {
     private final TimelineCategoryService timelineCategoryService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'history', 'timeline.manage', 'HISTORY')")
     @Operation(summary = "Listar todas as categorias da linha do tempo para administração")
     public ResponseEntity<List<TimelineCategoryDto>> findAll() {
         return ResponseEntity.ok(timelineCategoryService.findAllAdmin());
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'history', 'timeline.manage', 'HISTORY')")
     @AuditLog(module = "HISTORY", action = "CREATE_TIMELINE_CATEGORY", description = "Criação de categoria de linha do tempo")
     @Operation(summary = "Cadastrar nova categoria de marco histórico")
     public ResponseEntity<TimelineCategoryDto> create(@RequestBody @Valid CreateTimelineCategoryDto dto) {
@@ -44,6 +45,7 @@ public class TimelineCategoryAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'history', 'timeline.manage', 'HISTORY')")
     @AuditLog(module = "HISTORY", action = "UPDATE_TIMELINE_CATEGORY", description = "Atualização de categoria de linha do tempo")
     @Operation(summary = "Atualizar categoria existente")
     public ResponseEntity<TimelineCategoryDto> update(
@@ -54,6 +56,7 @@ public class TimelineCategoryAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'history', 'timeline.manage', 'HISTORY')")
     @AuditLog(module = "HISTORY", action = "DELETE_TIMELINE_CATEGORY", description = "Exclusão de categoria de linha do tempo")
     @Operation(summary = "Excluir ou inativar categoria")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {

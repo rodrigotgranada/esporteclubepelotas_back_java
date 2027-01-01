@@ -1,11 +1,13 @@
 package com.esporteclubepelotas.api.modules.user.entity;
 
+import com.esporteclubepelotas.api.modules.role.entity.PermissionGroup;
 import com.esporteclubepelotas.api.modules.role.entity.Role;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -78,6 +80,38 @@ public class User {
     )
     @Builder.Default
     private Set<Role> roles = new LinkedHashSet<>();
+
+    @ManyToMany(fetch = FetchType.EAGER)
+    @BatchSize(size = 30)
+    @JoinTable(
+            name = "user_permission_groups",
+            joinColumns = @JoinColumn(name = "user_id"),
+            inverseJoinColumns = @JoinColumn(name = "group_id")
+    )
+    @Builder.Default
+    private Set<PermissionGroup> permissionGroups = new LinkedHashSet<>();
+
+    @Transient
+    public List<PermissionGroup> getEffectivePermissionGroups() {
+        if (this.permissionGroups == null || this.permissionGroups.isEmpty()) {
+            return List.of();
+        }
+        return this.permissionGroups.stream()
+                .filter(g -> g != null && g.getId() != null)
+                .toList();
+    }
+
+    public void assignPermissionGroups(Collection<PermissionGroup> targetGroups) {
+        Set<PermissionGroup> next = new LinkedHashSet<>();
+        if (targetGroups != null) {
+            for (PermissionGroup g : targetGroups) {
+                if (g != null) {
+                    next.add(g);
+                }
+            }
+        }
+        this.permissionGroups = next;
+    }
 
     @Transient
     public List<Role> getEffectiveRoles() {

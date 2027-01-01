@@ -19,13 +19,13 @@ import java.util.UUID;
 @RequestMapping("/admin/newsletter")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'newsletter', 'NEWSLETTER')")
 @Tag(name = "Newsletter (Admin)", description = "Gestão de inscritos e relatórios da Newsletter Oficial")
 public class NewsletterAdminController {
 
     private final NewsletterService newsletterService;
 
     @GetMapping("/subscribers")
+    @PreAuthorize("@rbac.canRead(authentication, 'newsletter', 'NEWSLETTER')")
     @Operation(summary = "Listar torcedores inscritos na newsletter com paginação")
     public ResponseEntity<Page<NewsletterSubscriberDto>> listSubscribers(
             @RequestParam(defaultValue = "1") int page,
@@ -35,12 +35,14 @@ public class NewsletterAdminController {
     }
 
     @GetMapping("/subscribers/all")
+    @PreAuthorize("@rbac.canRead(authentication, 'newsletter', 'NEWSLETTER')")
     @Operation(summary = "Listar todos os e-mails inscritos (para exportação)")
     public ResponseEntity<List<NewsletterSubscriberDto>> listAllSubscribers() {
         return ResponseEntity.ok(newsletterService.listAllSubscribers());
     }
 
     @DeleteMapping("/subscribers/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'newsletter', 'NEWSLETTER')")
     @AuditLog(module = "NEWSLETTER", action = "DELETE_SUBSCRIBER", description = "Remoção de torcedor da lista de newsletter")
     @Operation(summary = "Remover torcedor da lista de newsletter")
     public ResponseEntity<Void> deleteSubscriber(@PathVariable UUID id) {

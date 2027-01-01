@@ -56,16 +56,12 @@ public class AuditLogAspect {
             }
 
             Object[] args = joinPoint.getArgs();
-            if (args != null && args.length > 0) {
-                for (Object arg : args) {
-                    if (arg instanceof String str && (str.length() == 36 || str.contains("-"))) {
-                        builder.entityId(str);
-                        break;
-                    } else if (arg instanceof java.util.UUID uuid) {
-                        builder.entityId(uuid.toString());
-                        break;
-                    }
-                }
+            String resolvedEntityId = extractEntityIdFromArgs(args);
+            if (resolvedEntityId == null) {
+                resolvedEntityId = extractEntityIdFromResult(result);
+            }
+            if (resolvedEntityId != null) {
+                builder.entityId(truncate(resolvedEntityId, 100));
             }
 
             String details = auditLog.description();
@@ -80,6 +76,61 @@ public class AuditLogAspect {
         }
 
         return result;
+    }
+
+    private String extractEntityIdFromArgs(Object[] args) {
+        if (args == null || args.length == 0) {
+            return null;
+        }
+        for (Object arg : args) {
+            if (arg instanceof java.util.UUID uuid) {
+                return uuid.toString();
+            }
+            if (arg instanceof String str) {
+                String trimmed = str.trim();
+                if (trimmed.isEmpty()
+                        || trimmed.length() > 100
+                        || trimmed.startsWith("{")
+                        || trimmed.startsWith("[")) {
+                    continue;
+                }
+                if (trimmed.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+                        || trimmed.matches("^[a-zA-Z0-9._-]{4,100}$") && trimmed.contains("-")) {
+                    return trimmed;
+                }
+            }
+        }
+        return null;
+    }
+
+    private String extractEntityIdFromResult(Object result) {
+        Object body = result;
+        if (result instanceof org.springframework.http.ResponseEntity<?> responseEntity) {
+            body = responseEntity.getBody();
+        }
+        if (body == null || body instanceof String || body instanceof java.util.Map<?, ?>) {
+            return null;
+        }
+        try {
+            var method = body.getClass().getMethod("getId");
+            Object id = method.invoke(body);
+            if (id != null) {
+                String str = id.toString().trim();
+                if (!str.isEmpty() && str.length() <= 100) {
+                    return str;
+                }
+            }
+        } catch (Exception ignored) {
+            // DTO sem método getId() não precisa popular entityId
+        }
+        return null;
+    }
+
+    private String truncate(String value, int maxLen) {
+        if (value == null || value.length() <= maxLen) {
+            return value;
+        }
+        return value.substring(0, maxLen);
     }
 }
 

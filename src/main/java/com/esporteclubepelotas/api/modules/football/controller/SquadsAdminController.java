@@ -25,7 +25,6 @@ import java.util.UUID;
 @RequestMapping("/squads/admin")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'EDITOR', 'FOOTBALL')")
 @Tag(name = "Futebol: Elencos (Gestão Administrativa)", description = "CRUD de elencos por temporada, montagem, membros e portal da base")
 public class SquadsAdminController {
 
@@ -33,12 +32,14 @@ public class SquadsAdminController {
     private final YouthPortalService youthPortalService;
 
     @GetMapping("/youth-config")
+    @PreAuthorize("@rbac.canRead(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Obter configurações administrativas do Portal da Base")
     public ResponseEntity<YouthPortalConfigDto> getYouthConfig() {
         return ResponseEntity.ok(youthPortalService.getConfig());
     }
 
     @PutMapping("/youth-config")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "FOOTBALL", action = "UPDATE_YOUTH_CONFIG", description = "Atualização das configurações da base")
     @Operation(summary = "Atualizar pilares, critérios de peneiras e contato do Portal da Base")
     public ResponseEntity<YouthPortalConfigDto> updateYouthConfig(
@@ -48,6 +49,7 @@ public class SquadsAdminController {
     }
 
     @PostMapping(value = "/upload-cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Upload prévio de capa de elenco antes da persistência no banco")
     public ResponseEntity<Map<String, String>> uploadStandaloneCover(
             @RequestParam("file") MultipartFile file,
@@ -57,18 +59,21 @@ public class SquadsAdminController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Listar elencos cadastrados com filtros e paginação")
     public ResponseEntity<GetSquadsResponseDto> findAll(@ModelAttribute QuerySquadsDto query) {
         return ResponseEntity.ok(squadsAdminService.findAll(query));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Obter elenco por ID com atletas populados")
     public ResponseEntity<SquadDto> findById(@PathVariable UUID id) {
         return ResponseEntity.ok(squadsAdminService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "FOOTBALL", action = "CREATE_SQUAD", description = "Criação de novo elenco/temporada")
     @Operation(summary = "Criar nova temporada/elenco")
     public ResponseEntity<SquadDto> create(
@@ -80,6 +85,7 @@ public class SquadsAdminController {
     }
 
     @PatchMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "FOOTBALL", action = "UPDATE_SQUAD", description = "Atualização de elenco")
     @Operation(summary = "Atualizar informações gerais do elenco")
     public ResponseEntity<SquadDto> update(
@@ -90,6 +96,7 @@ public class SquadsAdminController {
     }
 
     @PutMapping("/{id}/members")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "FOOTBALL", action = "SET_SQUAD_MEMBERS", description = "Definição de membros do elenco em lote")
     @Operation(summary = "Definir lista completa de membros do elenco em lote")
     public ResponseEntity<SquadDto> setMembers(
@@ -100,6 +107,7 @@ public class SquadsAdminController {
     }
 
     @PostMapping("/{id}/members")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "FOOTBALL", action = "ADD_SQUAD_MEMBER", description = "Adição ou alteração de membro no elenco")
     @Operation(summary = "Adicionar ou atualizar um membro específico no elenco")
     public ResponseEntity<SquadDto> addOrUpdateMember(
@@ -110,6 +118,7 @@ public class SquadsAdminController {
     }
 
     @DeleteMapping("/{id}/members/{athleteId}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "FOOTBALL", action = "REMOVE_SQUAD_MEMBER", description = "Remoção de membro do elenco")
     @Operation(summary = "Remover atleta do elenco")
     public ResponseEntity<SquadDto> removeMember(
@@ -120,6 +129,7 @@ public class SquadsAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @AuditLog(module = "FOOTBALL", action = "DELETE_SQUAD", description = "Exclusão/Inativação de elenco")
     @Operation(summary = "Inativar elenco (Soft Delete)")
     public ResponseEntity<Map<String, Object>> remove(@PathVariable UUID id) {
@@ -128,6 +138,7 @@ public class SquadsAdminController {
     }
 
     @PostMapping(value = "/{id}/cover", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'football', 'module:youth', 'module:female', 'FOOTBALL')")
     @Operation(summary = "Fazer upload da foto oficial de capa do elenco")
     public ResponseEntity<Map<String, String>> uploadCover(
             @PathVariable UUID id,

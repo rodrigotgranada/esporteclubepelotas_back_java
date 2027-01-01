@@ -29,7 +29,6 @@ import java.util.UUID;
 @RequestMapping("/admin/membership")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
 @Tag(name = "Planos de Sócios (Administração)", description = "Gestão de planos, vantagens, destaques e leads de adesão do Quadro Social")
 public class MembershipAdminController {
 
@@ -39,12 +38,14 @@ public class MembershipAdminController {
     private final EleventicketsSyncService syncService;
 
     @GetMapping("/system-config")
+    @PreAuthorize("@rbac.canRead(authentication, 'membership', 'MEMBERSHIP')")
     @Operation(summary = "Obter provedor ativo do Quadro Social (ElevenTickets ou Nativo)")
     public ResponseEntity<MembershipSystemConfigDto> getSystemConfig() {
         return ResponseEntity.ok(settingService.getMembershipSystemConfig());
     }
 
     @PutMapping("/system-config")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "UPDATE_MEMBERSHIP_SYSTEM_CONFIG", module = "membership")
     @Operation(summary = "Alternar provedor ativo do Quadro Social entre ElevenTickets e Nativo")
     public ResponseEntity<MembershipSystemConfigDto> updateSystemConfig(
@@ -54,18 +55,21 @@ public class MembershipAdminController {
     }
 
     @GetMapping("/plans")
+    @PreAuthorize("@rbac.canRead(authentication, 'membership', 'MEMBERSHIP')")
     @Operation(summary = "Listar todos os planos de sócios para a tabela administrativa")
     public ResponseEntity<List<MembershipPlanDto>> findAllPlans() {
         return ResponseEntity.ok(planService.findAdminPlans());
     }
 
     @GetMapping("/plans/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'membership', 'MEMBERSHIP')")
     @Operation(summary = "Buscar plano por ID para edição no Drawer")
     public ResponseEntity<MembershipPlanDto> findPlanById(@PathVariable UUID id) {
         return ResponseEntity.ok(planService.findById(id));
     }
 
     @PostMapping("/plans")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "CREATE_MEMBERSHIP_PLAN", module = "membership")
     @Operation(summary = "Cadastrar novo plano de sócio")
     public ResponseEntity<MembershipPlanDto> createPlan(
@@ -77,6 +81,7 @@ public class MembershipAdminController {
     }
 
     @PutMapping("/plans/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "UPDATE_MEMBERSHIP_PLAN", module = "membership")
     @Operation(summary = "Atualizar dados e vantagens de um plano existente")
     public ResponseEntity<MembershipPlanDto> updatePlan(
@@ -89,6 +94,7 @@ public class MembershipAdminController {
     }
 
     @PatchMapping("/plans/{id}/toggle-active")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "TOGGLE_MEMBERSHIP_PLAN_STATUS", module = "membership")
     @Operation(summary = "Ativar ou pausar a oferta de um plano no portal")
     public ResponseEntity<MembershipPlanDto> toggleActive(
@@ -100,6 +106,7 @@ public class MembershipAdminController {
     }
 
     @PatchMapping("/plans/reorder")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "REORDER_MEMBERSHIP_PLANS", module = "membership")
     @Operation(summary = "Reordenar posições de exibição dos planos")
     public ResponseEntity<Map<String, Object>> reorderPlans(
@@ -112,6 +119,7 @@ public class MembershipAdminController {
     }
 
     @DeleteMapping("/plans/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "DELETE_MEMBERSHIP_PLAN", module = "membership")
     @Operation(summary = "Inativar plano via soft-delete permanente")
     public ResponseEntity<Map<String, Object>> deletePlan(
@@ -124,6 +132,7 @@ public class MembershipAdminController {
     }
 
     @GetMapping("/leads")
+    @PreAuthorize("@rbac.canRead(authentication, 'membership', 'MEMBERSHIP')")
     @Operation(summary = "Listar torcedores interessados (leads) com filtro de status e paginação")
     public ResponseEntity<Page<MembershipLeadDto>> findLeads(
             @RequestParam(required = false) String status,
@@ -134,6 +143,7 @@ public class MembershipAdminController {
     }
 
     @PatchMapping("/leads/{id}/status")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "UPDATE_MEMBERSHIP_LEAD_STATUS", module = "membership")
     @Operation(summary = "Atualizar status de atendimento do torcedor (NOVO, CONTATADO, CONVERTIDO, CANCELADO)")
     public ResponseEntity<MembershipLeadDto> updateLeadStatus(
@@ -148,6 +158,7 @@ public class MembershipAdminController {
     // --- Sincronização ElevenTickets & Base de Sócios ---
 
     @PostMapping(value = "/import-eleventickets", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "IMPORT_ELEVENTICKETS_CSV", module = "membership")
     @Operation(summary = "Importar planilha CSV da ElevenTickets para atualizar sócios e pré-cadastros")
     public ResponseEntity<EleventicketsImportSummaryDto> importEleventickets(
@@ -157,12 +168,14 @@ public class MembershipAdminController {
     }
 
     @GetMapping("/eleventickets-summary")
+    @PreAuthorize("@rbac.canRead(authentication, 'membership', 'MEMBERSHIP')")
     @Operation(summary = "Obter estatísticas de sócios e sincronizações da ElevenTickets")
     public ResponseEntity<EleventicketsSummaryDto> getEleventicketsSummary() {
         return ResponseEntity.ok(syncService.getSummary());
     }
 
     @GetMapping("/members")
+    @PreAuthorize("@rbac.canRead(authentication, 'membership', 'MEMBERSHIP')")
     @Operation(summary = "Listar sócios do portal com filtros de busca, status e modo de sincronização")
     public ResponseEntity<Page<EleventicketsMemberDto>> getMembers(
             @RequestParam(required = false) String search,
@@ -176,6 +189,7 @@ public class MembershipAdminController {
     }
 
     @PostMapping("/members/{userId}/override")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "MANUAL_SOCIO_OVERRIDE", module = "membership")
     @Operation(summary = "Aplicar trava manual de status de sócio pelo administrador com justificativa")
     public ResponseEntity<EleventicketsMemberDto> manualOverride(
@@ -188,6 +202,7 @@ public class MembershipAdminController {
     }
 
     @PostMapping("/members/{userId}/release-override")
+    @PreAuthorize("@rbac.canWrite(authentication, 'membership', 'MEMBERSHIP')")
     @AuditLog(action = "RELEASE_SOCIO_OVERRIDE", module = "membership")
     @Operation(summary = "Restaurar sincronização automática da ElevenTickets para o usuário")
     public ResponseEntity<EleventicketsMemberDto> releaseOverride(

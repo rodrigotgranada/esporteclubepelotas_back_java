@@ -23,7 +23,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/admin/sponsors")
 @SecurityRequirement(name = "bearerAuth")
-@PreAuthorize("@rbac.canWrite(authentication, 'sponsors', 'EDITOR', 'SPONSORS')")
 @Tag(name = "Patrocinadores (Administração)", description = "Gestão de parceiros, vigências, destaques e métricas de cliques")
 public class SponsorAdminController {
 
@@ -34,18 +33,21 @@ public class SponsorAdminController {
     }
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'sponsors', 'SPONSORS')")
     @Operation(summary = "Listar patrocinadores com filtros e paginação para o painel de gestão")
     public ResponseEntity<GetSponsorsResponseDto> findAll(@ModelAttribute QuerySponsorDto query) {
         return ResponseEntity.ok(sponsorService.findAll(query));
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'sponsors', 'SPONSORS')")
     @Operation(summary = "Obter dados de um patrocinador por ID para edição")
     public ResponseEntity<SponsorDto> findById(@PathVariable UUID id) {
         return ResponseEntity.ok(sponsorService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'sponsors', 'SPONSORS')")
     @AuditLog(action = "CREATE_SPONSOR", module = "sponsors")
     @Operation(summary = "Cadastrar novo patrocinador oficial")
     public ResponseEntity<SponsorDto> create(
@@ -57,6 +59,7 @@ public class SponsorAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'sponsors', 'SPONSORS')")
     @AuditLog(action = "UPDATE_SPONSOR", module = "sponsors")
     @Operation(summary = "Atualizar dados de um patrocinador existente")
     public ResponseEntity<SponsorDto> update(
@@ -69,6 +72,7 @@ public class SponsorAdminController {
     }
 
     @PatchMapping("/reorder")
+    @PreAuthorize("@rbac.canWrite(authentication, 'sponsors', 'SPONSORS')")
     @AuditLog(action = "REORDER_SPONSORS", module = "sponsors")
     @Operation(summary = "Reordenar posições de exibição dos patrocinadores")
     public ResponseEntity<Map<String, Object>> reorder(
@@ -81,6 +85,7 @@ public class SponsorAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'sponsors', 'SPONSORS')")
     @AuditLog(action = "DELETE_SPONSOR", module = "sponsors")
     @Operation(summary = "Inativar patrocinador via soft-delete permanente")
     public ResponseEntity<Map<String, Object>> delete(
@@ -93,6 +98,7 @@ public class SponsorAdminController {
     }
 
     @PostMapping(value = "/upload-logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("@rbac.canWrite(authentication, 'sponsors', 'SPONSORS')")
     @Operation(summary = "Upload do logotipo do patrocinador com contrato canônico ('file' e alias 'logo')")
     public ResponseEntity<Map<String, String>> uploadLogo(
             @RequestParam(value = "file", required = false) MultipartFile file,

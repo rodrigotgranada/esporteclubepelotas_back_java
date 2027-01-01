@@ -21,4 +21,6 @@ public class UpdatePermissionGroupDto {
     private String description;
 
     private List<String> permissions;
+
+    private Boolean canAccessAdmin;
 }

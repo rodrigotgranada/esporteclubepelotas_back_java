@@ -29,4 +29,7 @@ public class CreatePermissionGroupDto {
 
     @Builder.Default
     private List<String> permissions = new ArrayList<>();
+
+    @Builder.Default
+    private Boolean canAccessAdmin = true;
 }

@@ -20,7 +20,6 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/championships/admin")
 @RequiredArgsConstructor
-@PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
 @Tag(name = "Championships (Admin)", description = "Gestão de campeonatos oficiais")
 
 public class ChampionshipsAdminController {
@@ -28,18 +27,21 @@ public class ChampionshipsAdminController {
     private final ChampionshipService championshipService;
 
     @GetMapping
+    @PreAuthorize("@rbac.canRead(authentication, 'matches', 'MATCHES')")
     @Operation(summary = "Listar todos os campeonatos cadastrados")
     public ResponseEntity<List<ChampionshipResponse>> getAll() {
         return ResponseEntity.ok(championshipService.findAllActive());
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("@rbac.canRead(authentication, 'matches', 'MATCHES')")
     @Operation(summary = "Obter campeonato por ID")
     public ResponseEntity<ChampionshipResponse> getById(@PathVariable UUID id) {
         return ResponseEntity.ok(championshipService.findById(id));
     }
 
     @PostMapping
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "CHAMPIONSHIPS", action = "CREATE_CHAMPIONSHIP", description = "Cadastro de campeonato")
     @Operation(summary = "Cadastrar novo campeonato")
     public ResponseEntity<ChampionshipResponse> create(@Valid @RequestBody ChampionshipRequest request) {
@@ -47,6 +49,7 @@ public class ChampionshipsAdminController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "CHAMPIONSHIPS", action = "UPDATE_CHAMPIONSHIP", description = "Atualização de campeonato")
     @Operation(summary = "Atualizar campeonato")
     public ResponseEntity<ChampionshipResponse> update(
@@ -57,6 +60,7 @@ public class ChampionshipsAdminController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "CHAMPIONSHIPS", action = "DELETE_CHAMPIONSHIP", description = "Exclusão de campeonato")
     @Operation(summary = "Excluir campeonato (soft-delete)")
     public ResponseEntity<Void> delete(@PathVariable UUID id) {

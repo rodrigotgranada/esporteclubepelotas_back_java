@@ -16,18 +16,19 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/matches/admin")
 @RequiredArgsConstructor
-@PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES', 'EDITOR')")
 
 public class MatchesLiveAdminController {
 
     private final MatchLiveService matchLiveService;
 
     @GetMapping("/{matchId}/live")
+    @PreAuthorize("@rbac.canRead(authentication, 'matches', 'MATCHES')")
     public ResponseEntity<MatchLiveDetailsResponse> getAdminLiveDetails(@PathVariable UUID matchId) {
         return ResponseEntity.ok(matchLiveService.getLiveDetails(matchId.toString()));
     }
 
     @PostMapping("/{matchId}/events")
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "MATCHES_LIVE", action = "ADD_MATCH_EVENT", description = "Adição de evento lance-a-lance")
     public ResponseEntity<MatchEventResponse> addEvent(
             @PathVariable UUID matchId,
@@ -37,6 +38,7 @@ public class MatchesLiveAdminController {
     }
 
     @DeleteMapping("/events/{eventId}")
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "MATCHES_LIVE", action = "DELETE_MATCH_EVENT", description = "Exclusão de evento lance-a-lance")
     public ResponseEntity<Void> deleteEvent(@PathVariable UUID eventId) {
         matchLiveService.deleteEvent(eventId);
@@ -44,6 +46,7 @@ public class MatchesLiveAdminController {
     }
 
     @PostMapping("/{matchId}/live/status")
+    @PreAuthorize("@rbac.canWrite(authentication, 'matches', 'MATCHES')")
     @AuditLog(module = "MATCHES_LIVE", action = "UPDATE_MATCH_LIVE_STATUS", description = "Alteração de status do jogo ao vivo")
     public ResponseEntity<MatchLiveDetailsResponse> handleMatchAction(
             @PathVariable UUID matchId,
