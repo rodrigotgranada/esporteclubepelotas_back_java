@@ -180,6 +180,49 @@ public class UserPermissionGroupsAndModuleRbacIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isForbidden());
+
+            // AuditLog agora responde à permissão granular audit.read
+            mockMvc.perform(get("/admin/audit-logs")
+                            .header("Authorization", "Bearer " + refreshedToken))
+                    .andExpect(status().isForbidden());
+
+            // Usuário comum com Grupo de Permissões contendo users.manage NÃO pode atribuir Grupos de Permissões nem auto-elevar seu acesso
+            UpdatePermissionGroupDto usersManageGroupDto = UpdatePermissionGroupDto.builder()
+                    .permissions(List.of("users.read", "users.update", "users.manage", "audit.read"))
+                    .build();
+
+            mockMvc.perform(patch("/admin/permission-groups/" + groupId)
+                            .header("Authorization", "Bearer " + ownerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(usersManageGroupDto)))
+                    .andExpect(status().isOk());
+
+            String userMgrToken = loginAs("estadio.grupo@ecpelotas.com.br", "SenhaForte123!", true)
+                    .get("accessToken").asText();
+
+            mockMvc.perform(get("/admin/audit-logs")
+                            .header("Authorization", "Bearer " + userMgrToken))
+                    .andExpect(status().isOk());
+
+            // Tentativa de não-OWNER anexar permissionGroupIds em usuário (ou em si mesmo) deve retornar 403 Forbidden
+            mockMvc.perform(patch("/users/admin/" + createdUserId)
+                            .header("Authorization", "Bearer " + userMgrToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"permissionGroupIds\":[]}"))
+                    .andExpect(status().isForbidden());
+
+            mockMvc.perform(patch("/users/admin/" + createdUserId + "/role")
+                            .header("Authorization", "Bearer " + userMgrToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"roleIds\":[\"USER\"],\"permissionGroupIds\":[]}"))
+                    .andExpect(status().isForbidden());
+
+            // Nem mesmo o OWNER pode se auto-bloquear/excluir via /users/admin/{ownId}
+            JsonNode ownerLogin = loginAs("admin@esporteclubepelotas.com.br", "admin123", true);
+            String ownerId = ownerLogin.get("user").get("id").asText();
+            mockMvc.perform(delete("/users/admin/" + ownerId)
+                            .header("Authorization", "Bearer " + ownerToken))
+                    .andExpect(status().isForbidden());
         } finally {
             if (createdUserId != null) {
                 mockMvc.perform(patch("/users/admin/" + createdUserId)

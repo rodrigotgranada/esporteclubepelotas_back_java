@@ -21,6 +21,7 @@ import com.esporteclubepelotas.api.modules.user.dto.CheckAvailabilityResponseDto
 import com.esporteclubepelotas.api.modules.user.dto.CreateUserDto;
 import com.esporteclubepelotas.api.modules.user.entity.User;
 import com.esporteclubepelotas.api.modules.user.entity.UserStatus;
+import com.esporteclubepelotas.api.modules.user.helper.UserAccessHelper;
 import com.esporteclubepelotas.api.modules.user.helper.UserHierarchyHelper;
 import com.esporteclubepelotas.api.modules.user.repository.UserRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -43,10 +44,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -55,8 +54,7 @@ import java.util.UUID;
 public class UserAdminService {
 
     private final UserRepository userRepository;
-    private final RoleRepository roleRepository;
-    private final PermissionGroupRepository permissionGroupRepository;
+    private final UserAccessHelper userAccessHelper;
     private final PasswordEncoder passwordEncoder;
     private final AuthTokenStateService authTokenStateService;
     private final StorageService storageService;
@@ -177,11 +175,14 @@ public class UserAdminService {
             throw new BusinessException("CPF já está em uso por outro usuário.");
         }
 
-        List<Role> targetRoles = resolveRequestedRoles(dto.getRoleIds(), dto.getRole(), true);
+        List<Role> targetRoles = userAccessHelper.resolveRequestedRoles(dto.getRoleIds(), dto.getRole(), true);
         List<String> targetRoleNames = targetRoles.stream().map(Role::getName).toList();
 
         // Garante que um ADMIN não consiga criar usuários com cargo igual ou superior ao seu (ex: OWNER/ADMIN)
         UserHierarchyHelper.checkHierarchyForRoles(actorRoles, targetRoleNames, "promote");
+
+        List<PermissionGroup> targetGroups = userAccessHelper.resolveRequestedPermissionGroups(dto.getPermissionGroupIds());
+        userAccessHelper.assertCanAssignPermissionGroupsOnCreate(actorRoles, targetGroups);
 
         // Fase 1: Upload prévio verificado ANTES de inserir o registro no banco
         String resolvedAvatarUrl = MediaUploadSanitizer.sanitizeNullableUrl(dto.getAvatarUrl());
@@ -213,8 +214,8 @@ public class UserAdminService {
                 .preferences(dto.getPreferences())
                 .build();
         user.assignRoles(targetRoles);
-        if (dto.getPermissionGroupIds() != null && !dto.getPermissionGroupIds().isEmpty()) {
-            user.assignPermissionGroups(resolveRequestedPermissionGroups(dto.getPermissionGroupIds()));
+        if (!targetGroups.isEmpty()) {
+            user.assignPermissionGroups(targetGroups);
         }
 
         User savedUser = userRepository.save(user);
@@ -224,26 +225,34 @@ public class UserAdminService {
 
     @Transactional
     public UserSummaryDto adminUpdate(String id, AdminUpdateUserDto dto, String actorRole) {
-        return adminUpdate(id, dto, actorRole != null ? List.of(actorRole) : List.of());
+        return adminUpdate(id, dto, actorRole != null ? List.of(actorRole) : List.of(), null);
     }
 
     @Transactional
     public UserSummaryDto adminUpdate(String id, AdminUpdateUserDto dto, Collection<String> actorRoles) {
+        return adminUpdate(id, dto, actorRoles, null);
+    }
+
+    @Transactional
+    public UserSummaryDto adminUpdate(String id, AdminUpdateUserDto dto, Collection<String> actorRoles, String actorUserId) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", id));
 
         List<String> existingRoleNames = user.getEffectiveRoleNames();
         boolean isBlocking = (dto.getStatus() == UserStatus.BLOCKED || dto.getStatus() == UserStatus.INACTIVE);
+        if (isBlocking) {
+            userAccessHelper.assertNotSelfDestructiveAction(actorUserId, user, "bloquear ou inativar");
+        }
         UserHierarchyHelper.checkHierarchyForRoles(actorRoles, existingRoleNames, isBlocking ? "delete" : "edit");
 
         if ((dto.getRoleIds() != null && !dto.getRoleIds().isEmpty())
                 || (dto.getRole() != null && !dto.getRole().isBlank())) {
-            List<Role> requestedRoles = resolveRequestedRoles(dto.getRoleIds(), dto.getRole(), false);
-            applyRoleUpdateWithHierarchyCheck(user, requestedRoles, actorRoles);
+            List<Role> requestedRoles = userAccessHelper.resolveRequestedRoles(dto.getRoleIds(), dto.getRole(), false);
+            userAccessHelper.applyRoleUpdateWithHierarchyCheck(user, requestedRoles, actorRoles, actorUserId);
         }
         if (dto.getPermissionGroupIds() != null) {
-            List<PermissionGroup> requestedGroups = resolveRequestedPermissionGroups(dto.getPermissionGroupIds());
-            applyPermissionGroupUpdate(user, requestedGroups);
+            List<PermissionGroup> requestedGroups = userAccessHelper.resolveRequestedPermissionGroups(dto.getPermissionGroupIds());
+            userAccessHelper.applyPermissionGroupUpdate(user, requestedGroups, actorRoles, actorUserId);
         }
 
         if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
@@ -306,14 +315,14 @@ public class UserAdminService {
     }
 
     public Map<String, String> adminUpdateAvatar(String id, MultipartFile file, String actorRole) {
+        return adminUpdateAvatar(id, file, actorRole != null ? List.of(actorRole) : List.of());
+    }
+
+    public Map<String, String> adminUpdateAvatar(String id, MultipartFile file, Collection<String> actorRoles) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", id));
 
-        UserHierarchyHelper.checkHierarchyForRoles(
-                actorRole != null ? List.of(actorRole) : List.of(),
-                user.getEffectiveRoleNames(),
-                "edit"
-        );
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "edit");
 
         String avatarUrl = MediaUploadSanitizer.uploadAndVerify(
                 file,
@@ -336,14 +345,15 @@ public class UserAdminService {
 
     @Transactional
     public UserSummaryDto adminDeleteAvatar(String id, String actorRole) {
+        return adminDeleteAvatar(id, actorRole != null ? List.of(actorRole) : List.of());
+    }
+
+    @Transactional
+    public UserSummaryDto adminDeleteAvatar(String id, Collection<String> actorRoles) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", id));
 
-        UserHierarchyHelper.checkHierarchyForRoles(
-                actorRole != null ? List.of(actorRole) : List.of(),
-                user.getEffectiveRoleNames(),
-                "edit"
-        );
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "edit");
 
         user.setAvatarUrl(null);
         User saved = userRepository.save(user);
@@ -362,7 +372,7 @@ public class UserAdminService {
 
     @Transactional
     public UserSummaryDto updateUserRoles(String userId, List<String> roleIdentifiers, Collection<String> actorRoles) {
-        return updateUserAccess(userId, roleIdentifiers, null, actorRoles);
+        return updateUserAccess(userId, roleIdentifiers, null, actorRoles, null);
     }
 
     @Transactional
@@ -372,21 +382,32 @@ public class UserAdminService {
             List<String> permissionGroupIds,
             Collection<String> actorRoles
     ) {
+        return updateUserAccess(userId, roleIdentifiers, permissionGroupIds, actorRoles, null);
+    }
+
+    @Transactional
+    public UserSummaryDto updateUserAccess(
+            String userId,
+            List<String> roleIdentifiers,
+            List<String> permissionGroupIds,
+            Collection<String> actorRoles,
+            String actorUserId
+    ) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
         UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "edit");
 
         if (roleIdentifiers != null && !roleIdentifiers.isEmpty()) {
-            List<Role> resolvedRoles = resolveRequestedRoles(roleIdentifiers, null, false);
-            applyRoleUpdateWithHierarchyCheck(user, resolvedRoles, actorRoles);
+            List<Role> resolvedRoles = userAccessHelper.resolveRequestedRoles(roleIdentifiers, null, false);
+            userAccessHelper.applyRoleUpdateWithHierarchyCheck(user, resolvedRoles, actorRoles, actorUserId);
         } else if (permissionGroupIds == null) {
             throw new BusinessException("Selecione ao menos um cargo (role) para o usuário.");
         }
 
         if (permissionGroupIds != null) {
-            List<PermissionGroup> resolvedGroups = resolveRequestedPermissionGroups(permissionGroupIds);
-            applyPermissionGroupUpdate(user, resolvedGroups);
+            List<PermissionGroup> resolvedGroups = userAccessHelper.resolveRequestedPermissionGroups(permissionGroupIds);
+            userAccessHelper.applyPermissionGroupUpdate(user, resolvedGroups, actorRoles, actorUserId);
         }
 
         user.setTokenVersion(user.getTokenVersion() + 1);
@@ -396,95 +417,24 @@ public class UserAdminService {
         return UserSummaryDto.fromEntity(saved);
     }
 
-    private List<PermissionGroup> resolveRequestedPermissionGroups(List<String> groupIds) {
-        if (groupIds == null || groupIds.isEmpty()) {
-            return List.of();
-        }
-        Set<PermissionGroup> resolved = new LinkedHashSet<>();
-        for (String raw : groupIds) {
-            if (raw == null || raw.isBlank()) continue;
-            String trimmed = raw.trim();
-            PermissionGroup found = permissionGroupRepository.findById(trimmed)
-                    .or(() -> permissionGroupRepository.findByName(trimmed.toUpperCase(java.util.Locale.ROOT)))
-                    .orElseThrow(() -> new ResourceNotFoundException("Grupo de Permissões", "id/name", trimmed));
-            resolved.add(found);
-        }
-        return new ArrayList<>(resolved);
-    }
-
-    private void applyPermissionGroupUpdate(User user, List<PermissionGroup> nextGroups) {
-        Set<String> existingIds = user.getEffectivePermissionGroups().stream()
-                .map(PermissionGroup::getId)
-                .collect(java.util.stream.Collectors.toSet());
-        Set<String> nextIds = nextGroups.stream()
-                .map(PermissionGroup::getId)
-                .collect(java.util.stream.Collectors.toSet());
-        if (!existingIds.equals(nextIds)) {
-            user.assignPermissionGroups(nextGroups);
-            user.setTokenVersion(user.getTokenVersion() + 1);
-        }
-    }
-
-    private List<Role> resolveRequestedRoles(List<String> roleIds, String singleRole, boolean fallbackToUser) {
-        List<String> rawInputs = new ArrayList<>();
-        if (roleIds != null && !roleIds.isEmpty()) {
-            rawInputs.addAll(roleIds);
-        } else if (singleRole != null && !singleRole.isBlank()) {
-            rawInputs.add(singleRole);
-        } else if (fallbackToUser) {
-            rawInputs.add("USER");
-        } else {
-            throw new BusinessException("Selecione ao menos um cargo (role) para o usuário.");
-        }
-
-        Set<Role> resolved = new LinkedHashSet<>();
-        for (String raw : rawInputs) {
-            if (raw == null || raw.isBlank()) continue;
-            String trimmed = raw.trim();
-            Role found = roleRepository.findById(trimmed)
-                    .or(() -> roleRepository.findByName(UserHierarchyHelper.normalizeRoleName(trimmed)))
-                    .orElseThrow(() -> new ResourceNotFoundException("Cargo", "id/name", trimmed));
-            resolved.add(found);
-        }
-
-        if (resolved.isEmpty()) {
-            throw new BusinessException("Selecione ao menos um cargo (role) válido para o usuário.");
-        }
-        return new ArrayList<>(resolved);
-    }
-
-    private void applyRoleUpdateWithHierarchyCheck(User user, List<Role> nextRoles, Collection<String> actorRoles) {
-        Set<String> existingSet = user.getEffectiveRoles().stream()
-                .map(r -> UserHierarchyHelper.normalizeRoleName(r.getName()))
-                .collect(java.util.stream.Collectors.toSet());
-        Set<String> nextSet = nextRoles.stream()
-                .map(r -> UserHierarchyHelper.normalizeRoleName(r.getName()))
-                .collect(java.util.stream.Collectors.toSet());
-
-        if (!existingSet.equals(nextSet)) {
-            List<String> added = nextSet.stream().filter(n -> !existingSet.contains(n)).toList();
-            List<String> removed = existingSet.stream().filter(n -> !nextSet.contains(n)).toList();
-            if (!added.isEmpty()) {
-                UserHierarchyHelper.checkHierarchyForRoles(actorRoles, added, "promote");
-            }
-            if (!removed.isEmpty()) {
-                UserHierarchyHelper.checkHierarchyForRoles(actorRoles, removed, "edit");
-            }
-            user.assignRoles(nextRoles);
-            user.setTokenVersion(user.getTokenVersion() + 1);
-        }
+    @Transactional
+    public UserSummaryDto updateUserStatus(String userId, String statusStr, String actorRole) {
+        return updateUserStatus(userId, statusStr, actorRole != null ? List.of(actorRole) : List.of(), null);
     }
 
     @Transactional
-    public UserSummaryDto updateUserStatus(String userId, String statusStr, String actorRole) {
+    public UserSummaryDto updateUserStatus(String userId, String statusStr, Collection<String> actorRoles, String actorUserId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
         try {
             UserStatus status = UserStatus.valueOf(statusStr.toUpperCase());
             boolean isBlocking = (status == UserStatus.BLOCKED || status == UserStatus.INACTIVE);
+            if (isBlocking) {
+                userAccessHelper.assertNotSelfDestructiveAction(actorUserId, user, "bloquear ou inativar");
+            }
             UserHierarchyHelper.checkHierarchyForRoles(
-                    actorRole != null ? List.of(actorRole) : List.of(),
+                    actorRoles,
                     user.getEffectiveRoleNames(),
                     isBlocking ? "delete" : "edit"
             );
@@ -508,14 +458,16 @@ public class UserAdminService {
 
     @Transactional
     public void adminSoftDelete(String userId, String actorRole) {
+        adminSoftDelete(userId, actorRole != null ? List.of(actorRole) : List.of(), null);
+    }
+
+    @Transactional
+    public void adminSoftDelete(String userId, Collection<String> actorRoles, String actorUserId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
-        UserHierarchyHelper.checkHierarchyForRoles(
-                actorRole != null ? List.of(actorRole) : List.of(),
-                user.getEffectiveRoleNames(),
-                "delete"
-        );
+        userAccessHelper.assertNotSelfDestructiveAction(actorUserId, user, "excluir");
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "delete");
 
         user.setActive(false);
         user.setStatus(UserStatus.INACTIVE);
@@ -527,14 +479,15 @@ public class UserAdminService {
 
     @Transactional
     public void adminResendVerification(String userId, String actorRole) {
+        adminResendVerification(userId, actorRole != null ? List.of(actorRole) : List.of());
+    }
+
+    @Transactional
+    public void adminResendVerification(String userId, Collection<String> actorRoles) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
-        UserHierarchyHelper.checkHierarchyForRoles(
-                actorRole != null ? List.of(actorRole) : List.of(),
-                user.getEffectiveRoleNames(),
-                "edit"
-        );
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "edit");
 
         if (user.getStatus() == UserStatus.ACTIVE && user.isEmailVerified()) {
             throw new BusinessException("Usuário já está com e-mail verificado e ativo.");
@@ -555,14 +508,15 @@ public class UserAdminService {
 
     @Transactional
     public void adminForcePasswordReset(String userId, String actorRole) {
+        adminForcePasswordReset(userId, actorRole != null ? List.of(actorRole) : List.of());
+    }
+
+    @Transactional
+    public void adminForcePasswordReset(String userId, Collection<String> actorRoles) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Usuário", "id", userId));
 
-        UserHierarchyHelper.checkHierarchyForRoles(
-                actorRole != null ? List.of(actorRole) : List.of(),
-                user.getEffectiveRoleNames(),
-                "edit"
-        );
+        UserHierarchyHelper.checkHierarchyForRoles(actorRoles, user.getEffectiveRoleNames(), "edit");
 
         String token = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
         user.setResetPasswordToken(token);

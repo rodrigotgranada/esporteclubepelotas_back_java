@@ -119,7 +119,8 @@ public class UserController {
             @Valid @RequestBody AdminUpdateUserDto dto,
             @CurrentUser UserPrincipal actor) {
         java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
-        return ResponseEntity.ok(userAdminService.adminUpdate(id, dto, actorRoles));
+        String actorId = actor != null ? actor.getId() : null;
+        return ResponseEntity.ok(userAdminService.adminUpdate(id, dto, actorRoles, actorId));
     }
 
     @PostMapping(value = "/admin/{id}/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -135,7 +136,8 @@ public class UserController {
         if (target == null || target.isEmpty()) {
             throw new BusinessException("Nenhum arquivo de avatar enviado.");
         }
-        return ResponseEntity.ok(userAdminService.adminUpdateAvatar(id, target, actor.getRole()));
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        return ResponseEntity.ok(userAdminService.adminUpdateAvatar(id, target, actorRoles));
     }
 
     @DeleteMapping("/admin/{id}/avatar")
@@ -145,7 +147,8 @@ public class UserController {
     public ResponseEntity<UserSummaryDto> adminDeleteAvatar(
             @PathVariable String id,
             @CurrentUser UserPrincipal actor) {
-        return ResponseEntity.ok(userAdminService.adminDeleteAvatar(id, actor.getRole()));
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        return ResponseEntity.ok(userAdminService.adminDeleteAvatar(id, actorRoles));
     }
 
     @PatchMapping({"/admin/{id}/role", "/{id}/role"})
@@ -162,7 +165,8 @@ public class UserController {
                         ? java.util.List.of(payload.getRole())
                         : java.util.List.of());
         java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
-        return ResponseEntity.ok(userAdminService.updateUserAccess(id, requested, payload.getPermissionGroupIds(), actorRoles));
+        String actorId = actor != null ? actor.getId() : null;
+        return ResponseEntity.ok(userAdminService.updateUserAccess(id, requested, payload.getPermissionGroupIds(), actorRoles, actorId));
     }
 
     @PatchMapping({"/admin/{id}/status", "/{id}/status"})
@@ -174,7 +178,9 @@ public class UserController {
             @RequestBody Map<String, String> payload,
             @CurrentUser UserPrincipal actor) {
         String status = payload.get("status");
-        return ResponseEntity.ok(userAdminService.updateUserStatus(id, status, actor.getRole()));
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        String actorId = actor != null ? actor.getId() : null;
+        return ResponseEntity.ok(userAdminService.updateUserStatus(id, status, actorRoles, actorId));
     }
 
     @DeleteMapping("/admin/{id}")
@@ -184,7 +190,9 @@ public class UserController {
     public ResponseEntity<Map<String, Boolean>> adminSoftDelete(
             @PathVariable String id,
             @CurrentUser UserPrincipal actor) {
-        userAdminService.adminSoftDelete(id, actor.getRole());
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        String actorId = actor != null ? actor.getId() : null;
+        userAdminService.adminSoftDelete(id, actorRoles, actorId);
         return ResponseEntity.ok(Map.of("success", true));
     }
 
@@ -195,7 +203,8 @@ public class UserController {
     public ResponseEntity<Map<String, Boolean>> adminResendVerification(
             @PathVariable String id,
             @CurrentUser UserPrincipal actor) {
-        userAdminService.adminResendVerification(id, actor.getRole());
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        userAdminService.adminResendVerification(id, actorRoles);
         return ResponseEntity.ok(Map.of("success", true));
     }
 
@@ -206,7 +215,8 @@ public class UserController {
     public ResponseEntity<Map<String, Boolean>> adminForcePasswordReset(
             @PathVariable String id,
             @CurrentUser UserPrincipal actor) {
-        userAdminService.adminForcePasswordReset(id, actor.getRole());
+        java.util.List<String> actorRoles = actor != null ? actor.getEffectiveRoles() : java.util.List.of();
+        userAdminService.adminForcePasswordReset(id, actorRoles);
         return ResponseEntity.ok(Map.of("success", true));
     }
 
